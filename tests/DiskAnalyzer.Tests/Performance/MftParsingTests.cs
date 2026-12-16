@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using DiskAnalyzer.Models;
 using DiskAnalyzer.Services.Mft;
 using Xunit;
 
@@ -286,6 +287,59 @@ public class MftParsingTests
         Assert.Equal(Enumerable.Range(0, 20).Sum(i => 100 + i), summary.Size);
         long totalExpected = Enumerable.Range(0, 220).Sum(i => 100 + i);
         Assert.Equal(totalExpected, built.TotalBytes);
+    }
+
+    [Fact]
+    public void TreeBuilder_ExtractsSubdirectorySubtree()
+    {
+        var records = new List<MftRecordInfo>
+        {
+            Rec(100, 5, "Users", isDir: true),
+            Rec(101, 100, "Alice", isDir: true),
+            Rec(102, 101, "AppData", isDir: true),
+            Rec(200, 102, "a.bin", size: 1000),
+            Rec(201, 101, "b.bin", size: 2000),
+            Rec(202, 100, "c.bin", size: 3000),
+            Rec(300, 5, "root.bin", size: 500),
+        };
+
+        // Target = C:\Users\Alice: totals/counts are computed for that subtree only.
+        Assert.True(MftTreeBuilder.TryBuild(records, @"C:\Users\Alice", default, @"Users\Alice", out var alice));
+        Assert.NotNull(alice);
+        Assert.Equal(3000, alice!.TotalBytes); // a.bin (1000) + b.bin (2000); c.bin/root.bin excluded
+        Assert.Equal(2, alice.FileCount);
+        Assert.Equal(1, alice.DirectoryCount); // AppData (root "Alice" excluded)
+        Assert.Equal("Alice", alice.Root.Name);
+        Assert.Equal(@"C:\Users\Alice", alice.Root.FullPath);
+        Assert.Equal(NodeKind.Directory, alice.Root.Kind);
+        Assert.Equal(1, alice.Root.FileCount); // b.bin is direct child
+        Assert.Equal(2, alice.Root.Children.Count); // AppData + b.bin
+        var appData = alice.Root.Children.Single(c => c.Name == "AppData");
+        Assert.Equal(1000, appData.Size);
+        Assert.Equal(@"C:\Users\Alice\AppData\a.bin", appData.Children.Single().FullPath);
+
+        // Path segments are matched case-insensitively.
+        Assert.True(MftTreeBuilder.TryBuild(records, @"C:\USERS\alice", default, "users\\ALICE", out var alice2));
+        Assert.Equal(3000, alice2!.TotalBytes);
+
+        // Deeper target.
+        Assert.True(MftTreeBuilder.TryBuild(records, @"C:\Users\Alice\AppData", default, @"Users\Alice\AppData", out var deep));
+        Assert.Equal(1000, deep!.TotalBytes);
+        Assert.Equal(1, deep.FileCount);
+        Assert.Equal(0, deep.DirectoryCount);
+        Assert.Single(deep.Root.Children); // only a.bin
+        Assert.Equal("AppData", deep.Root.Name);
+        Assert.Equal(@"C:\Users\Alice\AppData", deep.Root.FullPath);
+
+        // Unknown target -> false (caller falls back to the directory scanner).
+        Assert.False(MftTreeBuilder.TryBuild(records, @"C:\Nope", default, "Nope", out var missing));
+        Assert.Null(missing);
+
+        // Null/empty relative target still builds the drive root.
+        Assert.True(MftTreeBuilder.TryBuild(records, @"C:\", default, null, out var all));
+        Assert.Equal(6500, all!.TotalBytes);
+        Assert.Equal(3, all.DirectoryCount);
+        Assert.Equal(4, all.FileCount);
     }
 
     // ------------------------------------------------------------ helpers

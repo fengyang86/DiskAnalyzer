@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using DiskAnalyzer.Cli;
 using DiskAnalyzer.Services;
 using DiskAnalyzer.Services.Mft;
 using Xunit;
@@ -127,11 +128,65 @@ public class DiskScannerTests : IDisposable
     }
 
     [Fact]
-    public async Task MftScan_NonDriveRootReturnsReasonInsteadOfThrowing()
+    public async Task MftScan_NonLocalPathReturnsReasonInsteadOfThrowing()
     {
-        var (result, reason) = await MftDiskScanner.TryScanAsync(Path.Combine(_root, "sub"), null, CancellationToken.None);
+        // UNC path: rejected before any elevation/volume access, so this is safe in any environment.
+        var (result, reason) = await MftDiskScanner.TryScanAsync(@"\\server\share\x", null, CancellationToken.None);
         Assert.Null(result);
         Assert.NotNull(reason);
-        Assert.Contains("磁盘根目录", reason);
+        Assert.Contains("本地磁盘", reason);
+    }
+
+    [Fact]
+    public void MftEngine_ResolvesSubdirectoriesAndPreferencePolicy()
+    {
+        Assert.True(MftDiskScanner.TryResolveLocalPath(@"C:\", out var volume, out var normalized, out var relative));
+        Assert.Equal(@"C:\", volume);
+        Assert.Equal(@"C:\", normalized);
+        Assert.Null(relative);
+
+        Assert.True(MftDiskScanner.TryResolveLocalPath(@"C:\Users\Alice", out volume, out normalized, out relative));
+        Assert.Equal(@"C:\", volume);
+        Assert.Equal(@"C:\Users\Alice", normalized);
+        Assert.Equal(@"Users\Alice", relative);
+
+        Assert.True(MftDiskScanner.TryResolveLocalPath("C:/Users/Alice/", out volume, out normalized, out relative));
+        Assert.Equal(@"C:\Users\Alice", normalized);
+        Assert.Equal(@"Users\Alice", relative);
+
+        Assert.False(MftDiskScanner.TryResolveLocalPath(@"\\server\share\x", out _, out _, out _));
+        Assert.False(MftDiskScanner.TryResolveLocalPath("", out _, out _, out _));
+
+        // Auto: drive root only (reading the whole MFT is slower for most subdirectories).
+        Assert.True(MftDiskScanner.ShouldUseMft(@"C:\", MftScanPreference.Auto, isElevated: true, out var rootRel));
+        Assert.Null(rootRel);
+        Assert.False(MftDiskScanner.ShouldUseMft(@"C:\Windows", MftScanPreference.Auto, isElevated: true, out _));
+
+        // Force: any local directory; the subtree is extracted from the volume MFT.
+        Assert.True(MftDiskScanner.ShouldUseMft(@"C:\Windows", MftScanPreference.Force, isElevated: true, out var subRel));
+        Assert.Equal(@"Windows", subRel);
+        Assert.True(MftDiskScanner.ShouldUseMft(@"C:\", MftScanPreference.Force, isElevated: true, out _));
+
+        // Never when disabled or not elevated.
+        Assert.False(MftDiskScanner.ShouldUseMft(@"C:\", MftScanPreference.Disabled, isElevated: true, out _));
+        Assert.False(MftDiskScanner.ShouldUseMft(@"C:\", MftScanPreference.Auto, isElevated: false, out _));
+        Assert.False(MftDiskScanner.ShouldUseMft(@"C:\", MftScanPreference.Force, isElevated: false, out _));
+    }
+
+    [Fact]
+    public async Task CliScan_EngineDirectory_IsHonored_AndInvalidEngineRejected()
+    {
+        WriteFile("x.bin", 10);
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var code = await CliCommands.RunAsync(new[] { "--scan", _root, "--json", "--engine", "directory" }, stdout, stderr);
+        Assert.Equal(0, code);
+        Assert.Contains("\"engine\": \"directory\"", stdout.ToString());
+
+        var badOut = new StringWriter();
+        var badErr = new StringWriter();
+        var badCode = await CliCommands.RunAsync(new[] { "--scan", _root, "--engine", "bogus" }, badOut, badErr);
+        Assert.Equal(1, badCode);
+        Assert.Contains("--engine", badErr.ToString());
     }
 }

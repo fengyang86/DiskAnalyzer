@@ -31,7 +31,7 @@ DiskAnalyzer.exe --clean user.temp --confirm --json
 
 ## 2. 命令参考
 
-### --scan <path> [--top N] [--json]
+### --scan <path> [--top N] [--json] [--engine auto|mft|directory]
 
 分析指定目录的空间占用（只读）。返回总大小、文件数、文件夹数、占用最大的 N 个子目录（默认 10，最大 100）。
 
@@ -51,6 +51,8 @@ DiskAnalyzer.exe --clean user.temp --confirm --json
 
 > `engine` 取值：`directory`（并行目录枚举，默认）或 `mft`（管理员身份 + NTFS 磁盘根目录时直接读取 MFT 快速扫描）。
 > 文本输出对应一行「引擎：目录枚举 / MFT 快速扫描」。详见 [性能优化记录](performance.md)。
+>
+> `--engine`：`auto`（默认，磁盘根目录用 MFT、子目录用并行枚举）、`mft`（对任意本地目录强制读取整卷 MFT 并提取目标子树，需管理员 + NTFS，失败自动回退目录枚举）、`directory`（始终并行目录枚举）。子目录强制 MFT 对大目录更快（如 `C:\Users`、`C:\Windows`），普通子目录请用 `auto`。
 
 ### --list-rules [--category <cat>] [--json] [--rules-dir <dir>]
 

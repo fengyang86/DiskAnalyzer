@@ -22,6 +22,17 @@ public enum MftPhase
 /// <summary>Progress of an MFT fast scan (record counts for the read phase).</summary>
 public readonly record struct MftProgress(MftPhase Phase, int RecordsProcessed, int RecordsTotal);
 
+/// <summary>How callers want the MFT fast path to be considered.</summary>
+public enum MftScanPreference
+{
+    /// <summary>Use MFT for drive roots only; subdirectories use the parallel directory scanner.</summary>
+    Auto,
+    /// <summary>Force MFT for any local directory on the volume (subtree is extracted from the MFT).</summary>
+    Force,
+    /// <summary>Never use MFT (parallel directory enumeration).</summary>
+    Disabled,
+}
+
 /// <summary>Result of a fast MFT scan (same semantic model as the directory scanner).</summary>
 public sealed record MftScanResult(FileSystemNode Root, long TotalBytes, int FileCount, int DirectoryCount);
 
@@ -64,26 +75,76 @@ public static class MftDiskScanner
         if (DebugEnabled) Console.Error.WriteLine("[mft] " + message);
     }
 
-    /// <summary>True when <paramref name="path"/> is a drive root like <c>C:\</c> (the only shape MFT fast scan supports).</summary>
-    public static bool IsDriveRootPath(string path, out string normalizedRoot)
+    /// <summary>
+    /// Decides whether the MFT fast path should be attempted for <paramref name="path"/>.
+    /// <para>
+    /// Auto = drive root only: the MFT reader always consumes the whole volume's
+    /// table, so for most subdirectories the parallel directory scanner (which only
+    /// touches that subtree) is faster. Force = any local directory: the tree is
+    /// extracted from the MFT for that subdirectory path; useful for huge subtrees
+    /// (e.g. C:\Users) when the user explicitly wants it.
+    /// </para>
+    /// </summary>
+    public static bool ShouldUseMft(string path, MftScanPreference preference, bool isElevated, out string? relativePath)
     {
-        normalizedRoot = "";
+        relativePath = null;
+        if (preference == MftScanPreference.Disabled || !isElevated || !OperatingSystem.IsWindows()) return false;
+        if (!TryResolveLocalPath(path, out _, out _, out relativePath)) return false;
+        return preference == MftScanPreference.Force || relativePath is null;
+    }
+
+    /// <summary>
+    /// Resolves a local drive-letter path (drive root or a subdirectory) to its
+    /// volume root, normalized full path and path relative to the volume root.
+    /// Returns false for UNC / device / drive-relative paths.
+    /// </summary>
+    public static bool TryResolveLocalPath(string path, out string volumeRoot, out string normalizedPath, out string? relativePath)
+    {
+        volumeRoot = "";
+        normalizedPath = "";
+        relativePath = null;
         try
         {
             if (string.IsNullOrWhiteSpace(path)) return false;
             var full = Path.GetFullPath(path);
             var root = Path.GetPathRoot(full);
-            if (string.IsNullOrEmpty(root) || root.Length < 3 || root[1] != ':' || root[0] == '\\' || root[0] == '/')
+            if (string.IsNullOrEmpty(root) || root.Length < 3 || root[1] != ':' || !char.IsLetter(root[0]))
                 return false;
-            if (!string.Equals(Path.TrimEndingDirectorySeparator(full), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase))
-                return false;
-            normalizedRoot = root.EndsWith('\\') ? root : root + "\\";
+            volumeRoot = root.EndsWith('\\') ? root : root + "\\";
+            var trimmedRoot = Path.TrimEndingDirectorySeparator(volumeRoot);
+            var trimmedFull = Path.TrimEndingDirectorySeparator(full);
+            if (string.Equals(trimmedFull, trimmedRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedPath = volumeRoot;
+                return true;
+            }
+            if (!trimmedFull.StartsWith(volumeRoot, StringComparison.OrdinalIgnoreCase)) return false;
+            relativePath = trimmedFull.Substring(volumeRoot.Length).Trim('\\');
+            if (relativePath.Length == 0)
+            {
+                relativePath = null;
+                normalizedPath = volumeRoot;
+                return true;
+            }
+            normalizedPath = volumeRoot + relativePath;
             return true;
         }
         catch
         {
             return false;
         }
+    }
+
+    /// <summary>True when <paramref name="path"/> is a drive root like <c>C:\</c>.</summary>
+    public static bool IsDriveRootPath(string path, out string normalizedRoot)
+    {
+        if (TryResolveLocalPath(path, out _, out var normalized, out var relative) && relative is null)
+        {
+            normalizedRoot = normalized;
+            return true;
+        }
+        normalizedRoot = "";
+        return false;
     }
 
     /// <summary>
@@ -95,14 +156,15 @@ public static class MftDiskScanner
         string path, IProgress<MftProgress>? progress, CancellationToken token)
     {
         if (!OperatingSystem.IsWindows()) return (null, "仅 Windows 支持 MFT 快速扫描");
-        if (!IsDriveRootPath(path, out var rootPath)) return (null, "仅磁盘根目录支持 MFT 快速扫描");
+        if (!TryResolveLocalPath(path, out var volumeRoot, out var normalizedPath, out var relativePath))
+            return (null, "仅支持本地磁盘（盘符）下的目录");
         if (!ElevationService.IsRunningAsAdministrator()) return (null, "MFT 快速扫描需要管理员权限");
 
         return await Task.Run<(MftScanResult? Result, string? Reason)>(() =>
         {
             try
             {
-                return (ScanCore(rootPath, progress, token), null);
+                return (ScanCore(volumeRoot, normalizedPath, relativePath, progress, token), null);
             }
             catch (OperationCanceledException)
             {
@@ -119,12 +181,12 @@ public static class MftDiskScanner
         }, token).ConfigureAwait(false);
     }
 
-    private static MftScanResult ScanCore(string rootPath, IProgress<MftProgress>? progress, CancellationToken token)
+    private static MftScanResult ScanCore(string volumeRoot, string rootPath, string? relativePath, IProgress<MftProgress>? progress, CancellationToken token)
     {
         var swTotal = Stopwatch.StartNew();
         progress?.Report(new MftProgress(MftPhase.Opening, 0, 0));
 
-        var volume = @"\\.\" + rootPath.Substring(0, 2);
+        var volume = @"\\.\" + volumeRoot.Substring(0, 2);
         using var handle = MftNative.CreateFileW(
             volume,
             MftNative.GenericRead,
@@ -242,7 +304,8 @@ public static class MftDiskScanner
         try { rootLastModified = Directory.GetLastWriteTime(rootPath); } catch { }
 
         var swBuild = Stopwatch.StartNew();
-        var built = MftTreeBuilder.Build(records, rootPath, rootLastModified);
+        if (!MftTreeBuilder.TryBuild(records, rootPath, rootLastModified, relativePath, out var built) || built is null)
+            throw new IOException("在 MFT 中找不到目标目录（可能是重解析点或受保护目录）");
         swBuild.Stop();
         DebugLog($"build: totalBytes={built.TotalBytes} files={built.FileCount} dirs={built.DirectoryCount} rootChildren={built.Root.Children.Count} rootDirectFiles={built.Root.FileCount} buildMs={swBuild.ElapsedMilliseconds} totalMs={swTotal.ElapsedMilliseconds}");
         if (DebugEnabled)

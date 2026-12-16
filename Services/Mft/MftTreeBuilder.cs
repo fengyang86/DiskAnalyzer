@@ -28,6 +28,25 @@ internal static class MftTreeBuilder
     /// <param name="rootPath">Normalized drive root, e.g. <c>C:\</c>.</param>
     /// <param name="rootLastModified">Last-write time for the synthetic root node.</param>
     public static MftTreeBuildResult Build(IReadOnlyList<MftRecordInfo> records, string rootPath, DateTime rootLastModified)
+        => BuildCore(records, rootPath, rootLastModified, null)
+           ?? throw new InvalidOperationException("MFT root directory record not found");
+
+    /// <summary>
+    /// Builds the tree for a drive root (<paramref name="relativeTargetPath"/> null/empty)
+    /// or for a subdirectory below the volume root (e.g. <c>Users\Alice</c>). Returns
+    /// false when the target directory cannot be resolved from the MFT (for example
+    /// it is a reparse point or inaccessible metadata).
+    /// </summary>
+    public static bool TryBuild(
+        IReadOnlyList<MftRecordInfo> records, string rootPath, DateTime rootLastModified,
+        string? relativeTargetPath, out MftTreeBuildResult? result)
+    {
+        result = BuildCore(records, rootPath, rootLastModified, relativeTargetPath);
+        return result is not null;
+    }
+
+    private static MftTreeBuildResult? BuildCore(
+        IReadOnlyList<MftRecordInfo> records, string rootPath, DateTime rootLastModified, string? relativeTargetPath)
     {
         var dirs = new Dictionary<uint, DirInfo>(records.Count / 4 + 16);
         var files = new List<FileInfo>(records.Count);
@@ -59,11 +78,44 @@ internal static class MftTreeBuilder
             list.Add(kv.Key);
         }
 
+        // Resolve the target directory: drive root = record 5, or a subdirectory by path.
+        var rootRecord = RootRecord;
+        var isDriveRoot = IsDriveRootPath(rootPath);
+        string? targetName = null;
+        var targetMtime = rootLastModified;
+        if (!string.IsNullOrEmpty(relativeTargetPath))
+        {
+            var segments = relativeTargetPath.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length > 0)
+            {
+                var cur = RootRecord;
+                foreach (var seg in segments)
+                {
+                    if (!dirChildren.TryGetValue(cur, out var kids)) return null;
+                    uint found = 0;
+                    foreach (var k in kids)
+                    {
+                        if (string.Equals(dirs[k].Name, seg, StringComparison.OrdinalIgnoreCase))
+                        {
+                            found = k;
+                            break;
+                        }
+                    }
+                    if (found == 0) return null;
+                    cur = found;
+                }
+                rootRecord = cur;
+                isDriveRoot = false;
+                targetName = dirs[cur].Name;
+                targetMtime = dirs[cur].LastModified;
+            }
+        }
+
         // Reachable directories from the root (pre-order: parents before children).
         var reachable = new HashSet<uint>();
         var order = new List<uint>();
         var stack = new Stack<uint>();
-        stack.Push(RootRecord);
+        stack.Push(rootRecord);
         while (stack.Count > 0)
         {
             var id = stack.Pop();
@@ -113,26 +165,26 @@ internal static class MftTreeBuilder
         }
 
         // Synthetic root node.
-        var isDriveRoot = IsDriveRootPath(rootPath);
         var rootName = isDriveRoot ? rootPath : Path.GetFileName(rootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (!isDriveRoot && targetName is not null) rootName = targetName;
         if (string.IsNullOrEmpty(rootName)) rootName = rootPath;
         var root = new FileSystemNode
         {
             Name = rootName,
             FullPath = rootPath,
             Kind = isDriveRoot ? NodeKind.Drive : NodeKind.Directory,
-            LastModified = rootLastModified,
+            LastModified = targetMtime,
         };
-        root.Size = totalSize.GetValueOrDefault(RootRecord);
-        root.DirectoryCount = dirCount.GetValueOrDefault(RootRecord);
-        root.FileCount = directFiles.TryGetValue(RootRecord, out var rootFiles) ? rootFiles.Count : 0;
+        root.Size = totalSize.GetValueOrDefault(rootRecord);
+        root.DirectoryCount = dirCount.GetValueOrDefault(rootRecord);
+        root.FileCount = directFiles.TryGetValue(rootRecord, out var rootFiles) ? rootFiles.Count : 0;
 
         // Create directory nodes top-down.
-        var nodes = new Dictionary<uint, FileSystemNode>(order.Count) { [RootRecord] = root };
+        var nodes = new Dictionary<uint, FileSystemNode>(order.Count) { [rootRecord] = root };
         var childNodes = new Dictionary<uint, List<FileSystemNode>>(order.Count);
         foreach (var id in order)
         {
-            if (id == RootRecord) continue;
+            if (id == rootRecord) continue;
             if (!nodes.TryGetValue(dirs[id].Parent, out var parentNode)) continue;
             var di = dirs[id];
             var node = new FileSystemNode
@@ -215,7 +267,7 @@ internal static class MftTreeBuilder
             }
         });
 
-        return new MftTreeBuildResult(root, totalSize.GetValueOrDefault(RootRecord), totalFiles, dirCount.GetValueOrDefault(RootRecord));
+        return new MftTreeBuildResult(root, totalSize.GetValueOrDefault(rootRecord), totalFiles, dirCount.GetValueOrDefault(rootRecord));
     }
 
     private static List<FileInfo> TopLargest(List<FileInfo> items, int k)

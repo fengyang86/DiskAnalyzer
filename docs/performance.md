@@ -16,6 +16,9 @@
 | 空间分析 `--scan %LOCALAPPDATA%`（非管理员） | **23.5s** | **2.0s** | **≈ 12×** |
 | 空间分析小目录（`C:\Tools\DiskAnalyzer`，1301 文件） | — | **0.25s** | — |
 | 空间分析 `--scan C:\`（**管理员**，MFT 快速扫描） | 旧引擎 222.2s；提权后目录枚举 28.8–41.2s | **≈ 9.5–10.2s**（CLI 含进程启动与完整目录树构建） | 相对旧引擎 **≈ 22×**；相对提权目录枚举 **≈ 3–4×** |
+| 空间分析 `C:\Windows`（管理员，**强制 MFT 子目录**） | 提权目录枚举 15.59s | **9.14s**（MFT 子树 45.15 GiB / 141,118 文件 / 154,557 目录） | **≈ 1.7×** |
+| 空间分析 `C:\Users`（管理员，**强制 MFT 子目录**） | 提权目录枚举 17.34s | **9.41s**（MFT 子树 251.73 GiB / 963,017 文件 / 152,844 目录） | **≈ 1.8×** |
+| 空间分析 `%LOCALAPPDATA%`（管理员，强制 MFT 对照） | 目录枚举 **2.88s** | MFT 8.61s | 普通子目录 MFT 反而慢 → **自动模式不对子目录启用 MFT** |
 | 垃圾清理全量扫描 `--scan-garbage` | 9.7–16.6s（冷机曾 30s） | **2.2–2.3s**（空闲）/ 4.8s（本机高负载时） | **≈ 4×**（冷机更明显） |
 | 其中 `user.old.logs` 单规则（全 `%LOCALAPPDATA%` 递归） | 12.1–14.1s | **2.9–3.2s** | **≈ 4×** |
 | 模型/扫描器的实时树刷新 | 每 200ms 对全部活动节点触发属性变更事件 | 仅对已绑定节点发通知 + 惰性 Children | UI 更稳，扫描期间可继续交互 |
@@ -48,6 +51,20 @@ MainWindowViewModel.ScanAsync / DiskOperations.AnalyzeDiskAsync
 ### 2.1 为什么选 MFT 而不是 USN
 
 `FSCTL_ENUM_USN_DATA`（USN 日志枚举）返回的 `USN_RECORD` 只有**文件名、父记录引用、文件属性、时间戳**，**没有文件大小**。要算「谁占了多少 GB」，USN 方案必须对每个文件再调用一次 stat，等于退回目录枚举的瓶颈。因此快速路径直接读取 NTFS 的 **$MFT 记录**（WizTree 同路线）；USN 日志留作未来「增量刷新」的候选方案（见 §6）。
+
+### 2.1.1 任意子目录（子树提取）与引擎选择
+
+MFT 读取器始终读完整个卷的 MFT，但 `MftTreeBuilder.TryBuild(..., relativeTargetPath, out result)` 可以只对**目标子目录的子树**做聚合与建树：从记录 5（卷根）开始按路径段（大小写不敏感）解析出目标目录记录号，再只遍历其后代记录。因此 **MFT 引擎支持卷内任意本地目录**，不局限于根目录。
+
+是否使用 MFT 由「引擎偏好」决定（GUI 路径栏下拉 / CLI `--engine`）：
+
+| 偏好 | 行为 | 适用 |
+|---|---|---|
+| **自动**（默认） | 驱动器根 → MFT（管理员 + NTFS）；子目录 → 并行目录枚举 | 日常使用：子目录枚举只触碰该子树，通常更快（本机 LocalAppData：2.88s vs MFT 8.61s） |
+| **MFT 快速** | 任意本地目录强制 MFT；读整卷 MFT 后提取目标子树 | 巨大的子目录（本机 `C:\Users` 9.41s vs 17.34s、`C:\Windows` 9.14s vs 15.59s） |
+| **目录枚举** | 始终并行目录扫描（含驱动器根） | 对照基准 / MFT 不可用（非 NTFS） |
+
+强制 MFT 但目标无法从 MFT 解析（junction / 重解析点 / 保护目录等）时，会自动回退目录枚举并 Toast 提示「MFT 快速扫描不可用，已回退目录枚举：原因」；实测 `C:\Users\<user>\AppData\Local\Application Data`（junction）强制 MFT → `engine=directory` 成功回退。非管理员选择「MFT 快速」同样回退。子目录 MFT 的统计口径与根目录 MFT 一致（硬链接去重、包含 ACL 保护目录）。
 
 ### 2.2 MFT 解析要点（正确性优先）
 
@@ -96,6 +113,7 @@ MainWindowViewModel.ScanAsync / DiskOperations.AnalyzeDiskAsync
   - 非管理员：`⚡ 开启 MFT 加速（需管理员）` ghost 按钮 → 点击调用现有 `RestartElevatedCommand`（UAC 提权重启）；Tooltip 说明「NTFS 磁盘根目录将直接读取 MFT，速度提升一个数量级」。
   - 管理员：绿色胶囊 `⚡ MFT 加速就绪`。
 - **结果引擎徽章**：扫描完成后在路径右侧显示 `MFT 快速扫描` 或 `目录枚举` 小徽章（Tooltip 说明）；状态栏文案：`完成（MFT 快速扫描）：…`。
+- **引擎选择器**：路径输入框右侧新增下拉「引擎：自动 / 引擎：MFT 快速 / 引擎：目录枚举」（默认自动）。非管理员/非本地路径强制 MFT 时自动回退，并通过 Toast 说明原因。
 - **CLI**：`--scan --json` 增加 `"engine": "mft" | "directory"`；文本输出增加 `引擎：MFT 快速扫描 / 目录枚举`；无其它字段变化（`DiskAnalysis` 新增带默认值的 `Engine`）。
 - **MCP**：`analyze_disk` 共用 `DiskOperations`，管理员进程下自动走 MFT（返回字段不变）。
 - **透明回退**：MFT 任何失败（非 NTFS、非驱动器根、解析异常、权限被拒）都返回原因并回到并行目录枚举，用户无感；`DiskOperations` 同样先试 MFT 再回退。
@@ -131,7 +149,7 @@ MainWindowViewModel.ScanAsync / DiskOperations.AnalyzeDiskAsync
 
 ## 6. 已知限制与下一步
 
-1. **MFT 仅覆盖「驱动器根目录」**：`C:\Windows` 等子目录仍走并行目录枚举（小/中目录 0.25–2s 已够用）。后续可做「读一次整卷 MFT → 定位子树」，但对小目录反而浪费；或实现按目录内联读取。
+1. **子目录与引擎选择**：MFT 现已支持卷内任意本地目录（子树提取）；自动模式仅在驱动器根目录用 MFT（子目录默认并行枚举，普通子目录更快），可在路径栏下拉或 CLI `--engine mft` 强制。强制 MFT 读整卷的固定成本约 6s；对 junction/不可解析路径会先读完整卷 MFT 再回退（实测 8.21s → `engine=directory`），自动模式不会触发这一浪费。
 2. **管理员依赖**：标准用户无法打开卷句柄（Win32 5）。页头已提供一键提权入口；不强制、不自动弹 UAC。后续可考虑「首次点 C: 卡时询问是否以管理员重启」。
 3. **统计口径**：MFT 结果对硬链接去重、包含 ACL 保护目录，与资源管理器/旧目录枚举不完全一致；建议在 UI 上补一个说明（Tooltip 或设置项「硬链接去重」开关）。
 4. **MFT 路径仍占时**：读 2.97 GB MFT（本机约 5s，含解析）+ 构建完整 135 万文件节点树（约 2.6s）。下一步：① 惰性文件子节点（只为当前浏览的目录物化文件节点，可省 1–2s 与大量内存）；② `--scan`/MCP 仅需总大小+Top 目录时走「汇总模式」，跳过整树构建（预计 CLI ≈ 6s）；③ 读缓冲调优。
@@ -160,6 +178,7 @@ MainWindowViewModel.ScanAsync / DiskOperations.AnalyzeDiskAsync
 | `Cli/CliCommands.cs` | `--scan` 输出 `engine` 字段与「引擎：」文本 |
 | `ViewModels/MainWindowViewModel.cs` | 双引擎调度、MFT 进度/结果应用、引擎徽章、`IsMftAccelerationReady`/`ShowMftHint` |
 | `Views/AnalyzeView.axaml` | 「开启 MFT 加速（需管理员）」按钮 / 「MFT 加速就绪」胶囊 / 引擎徽章 |
+| `Services/Mft/MftTreeBuilder.cs`（补充） | `TryBuild(..., relativeTargetPath, …)`：按相对路径解析目标目录并只构建其子树 |
 | `Models/FileSystemNode.cs` | 原子目录计数、惰性 `Children`、无绑定节点跳过事件 |
 | `Services/Cleaning/FastTreeWalk.cs`、`Rules/RuleBasedCleaner.cs`、`CleanerBase.cs`、`Cleaners/UninstallResidueCleaner.cs`、`DiskCleanerService.cs` | 清理扫描单遍枚举 + 分区/规则并行 + 隔离 |
 | `tests/DiskAnalyzer.Tests/Performance/*`、`Cleaning/CleanScanEngineTests.cs` | 离线单测 |

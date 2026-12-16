@@ -145,6 +145,17 @@ public partial class MainWindowViewModel : ViewModelBase
     public bool HasScanEngine => ScanEngineText.Length > 0;
     partial void OnScanEngineTextChanged(string value) => OnPropertyChanged(nameof(HasScanEngine));
 
+    /// <summary>Engine choice in the analysis page: 0 = auto, 1 = force MFT, 2 = directory enumeration.</summary>
+    [ObservableProperty] private int _selectedEngineIndex;
+    public IReadOnlyList<string> EngineLabels { get; } = new[] { "引擎：自动", "引擎：MFT 快速", "引擎：目录枚举" };
+
+    private MftScanPreference EnginePreference => SelectedEngineIndex switch
+    {
+        1 => MftScanPreference.Force,
+        2 => MftScanPreference.Disabled,
+        _ => MftScanPreference.Auto,
+    };
+
     public string TotalSizeText => SizeFormatter.Format(TotalSize);
     public string TotalFilesText => $"{TotalFiles:N0}";
     public string TotalFoldersText => $"{TotalFolders:N0}";
@@ -509,8 +520,11 @@ public partial class MainWindowViewModel : ViewModelBase
 
         try
         {
-            // ---- Fast path: read the NTFS Master File Table (elevated + drive root only).
-            if (IsMftAccelerationReady && MftDiskScanner.IsDriveRootPath(SelectedPath, out _))
+            // ---- Fast path: NTFS MFT. Auto = drive roots only; "MFT 快速" forces it for
+            // any local directory (the subtree is extracted from the volume's MFT).
+            var preference = EnginePreference;
+            string? mftFallbackReason = null;
+            if (MftDiskScanner.ShouldUseMft(SelectedPath, preference, IsMftAccelerationReady, out _))
             {
                 var mftProgress = new Progress<MftProgress>(p =>
                 {
@@ -535,16 +549,22 @@ public partial class MainWindowViewModel : ViewModelBase
                     }
                 });
 
-                var (mft, _) = await MftDiskScanner.TryScanAsync(SelectedPath, mftProgress, token);
+                var (mft, reason) = await MftDiskScanner.TryScanAsync(SelectedPath, mftProgress, token);
                 if (mft is not null)
                 {
                     ApplyMftResult(mft, sw.Elapsed);
                     return;
                 }
                 // Fall through to the directory scanner (non-NTFS volume / parse failure / etc.).
+                mftFallbackReason = reason;
                 StatusText = $"正在扫描 {SelectedPath} …";
                 ScanPercent = 0;
                 ProgressText = "";
+            }
+            else if (preference == MftScanPreference.Force)
+            {
+                // Forced MFT but not available (not elevated / non-local path / disabled by env).
+                mftFallbackReason = IsMftAccelerationReady ? "仅支持本地磁盘（盘符）下的目录" : "需要管理员权限";
             }
 
             // ---- Fallback: parallel directory enumeration with live tree updates.
@@ -583,6 +603,8 @@ public partial class MainWindowViewModel : ViewModelBase
                          $"用时 {elapsed.TotalSeconds:0.0}s";
             ProgressText = "";
             SetScanEngine(usedMft: false);
+            if (!string.IsNullOrEmpty(mftFallbackReason))
+                ShowToast($"MFT 快速扫描不可用，已回退目录枚举：{mftFallbackReason}");
             // If the user typed a filter while scanning, apply it to the fresh tree.
             if (!string.IsNullOrWhiteSpace(FilterText))
                 ApplyFilter(FilterText);

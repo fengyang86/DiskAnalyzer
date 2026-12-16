@@ -43,13 +43,21 @@ public static class DiskOperations
 {
     /// <summary>分析目录占用。路径不存在时返回 null 并给出错误。</summary>
     public static async Task<(DiskAnalysis? Result, string? Error)> AnalyzeDiskAsync(
-        string path, int topDirectories, CancellationToken cancellationToken = default)
+        string path, int topDirectories, CancellationToken cancellationToken = default, string? engine = null)
     {
         if (string.IsNullOrWhiteSpace(path) || !System.IO.Directory.Exists(path))
             return (null, "路径不存在或不可访问：" + path);
 
-        // Fast path: NTFS MFT scan (elevated + drive root only). Falls back silently.
-        if (MftDiskScanner.CanAttempt && MftDiskScanner.IsDriveRootPath(path, out _))
+        // Fast path: NTFS MFT scan. Auto = drive roots only; "mft" forces it for
+        // subdirectories too (the subtree is extracted from the volume MFT).
+        // Falls back silently to the parallel directory scanner on failure.
+        var preference = engine switch
+        {
+            "mft" => MftScanPreference.Force,
+            "directory" => MftScanPreference.Disabled,
+            _ => MftScanPreference.Auto,
+        };
+        if (MftDiskScanner.ShouldUseMft(path, preference, MftDiskScanner.CanAttempt, out _))
         {
             var (mft, _) = await MftDiskScanner.TryScanAsync(path, null, cancellationToken).ConfigureAwait(false);
             if (mft is not null)

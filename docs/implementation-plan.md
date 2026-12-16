@@ -405,6 +405,7 @@
 | 11.7 | 垃圾扫描：`FastTreeWalk` 单遍枚举、重规则分区并行、`DiskCleanerService` 4 规则并行（隔离/进度/取消/ScanErrors 稳定）、进度文案适配并行 | ✅ |
 | 11.8 | 测试：MFT 解析/属性列表/树构建 11 项 + 并行扫描器 5 项 + ApplyMftResult 1 项 + 清理扫描 12 项；全套 **208 通过** | ✅ 完成（2026-12-16） |
 | 11.9 | 文档：[performance.md](performance.md)（基准、口径差异、限制、诊断开关）、cli/ui/plan 同步 | ✅ |
+| 11.10 | MFT 子目录支持：`MftTreeBuilder.TryBuild(relativeTargetPath)` 从整卷 MFT 提取目标子树；`TryResolveLocalPath` / `ShouldUseMft` 策略；GUI 路径栏引擎下拉（自动 / MFT 快速 / 目录枚举）+ 回退 Toast；CLI `--engine auto|mft|directory` | ✅ 完成（2026-12-16） |
 
 > ✅ **完成记录（2026-12-16）**：
 > - 非管理员 C:\：**222.2s → 15.0s（CLI）/ 12.5s（GUI）**；LocalAppData 23.5s → 2.0s；小目录 0.25s；
@@ -412,3 +413,4 @@
 > - 清理全量扫描：**9.7–16.6s → 2.2–2.3s**（空闲）/ 4.8s（高负载）；`user.old.logs` 12.1–14.1s → 2.9–3.2s；
 > - Release 0 警告 0 错误；`dotnet test -c Release` **208 通过**；真机提权 `--scan C:\ --json` 验证 `engine=mft`、425.38 GiB / 1,352,110 文件 / 350,368 目录（pagefile 20.43 GB、hiberfil 13.63 GB 正确）。
 > - 已知遗留：MFT 仅驱动器根（子目录走并行枚举）；需管理员（页头已引导提权）；硬链接去重口径与资源管理器不同；管理员 GUI 截图被全屏游戏遮挡未完成（CLI 同引擎 + VM 单测 + 非管理员 GUI 路径已覆盖）；USN 增量刷新与惰性文件节点列为后续优化。
+> - 追加（同日）：MFT 已支持任意子目录（子树提取）。管理员实测：`C:\Windows` MFT 9.14s vs 目录枚举 15.59s；`C:\Users` MFT 9.41s vs 17.34s；`%LOCALAPPDATA%` 强制 MFT 8.61s vs 目录枚举 2.88s（故自动模式仅根目录用 MFT）；junction 目标强制 MFT 回退 `engine=directory` 正常。测试 211 全绿（新增子树提取 1 项、路径解析/策略 1 项、CLI `--engine` 1 项）。

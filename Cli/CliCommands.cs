@@ -15,7 +15,7 @@ namespace DiskAnalyzer.Cli;
 /// 命令行入口：让 shell / 脚本 / 有 shell 的 AI agent 直接调用磁盘能力。
 /// 与 MCP 共用 DiskOperations 层，行为一致。
 /// 用法：
-///   DiskAnalyzer.exe --scan <path> [--top N] [--json]
+///   DiskAnalyzer.exe --scan <path> [--top N] [--json] [--engine auto|mft|directory]
 ///   DiskAnalyzer.exe --scan-garbage [--rules a,b] [--json]
 ///   DiskAnalyzer.exe --list-rules [--category browser] [--json]
 ///   DiskAnalyzer.exe --clean <ids> [--confirm] [--json]
@@ -104,6 +104,7 @@ public static class CliCommands
 
         var top = 10;
         var json = false;
+        string? engine = null;
         while (c.HasNext)
         {
             var a = c.PeekNext()!;
@@ -118,10 +119,21 @@ public static class CliCommands
                     return ExitError;
                 }
             }
+            else if (a == "--engine")
+            {
+                c.Next();
+                var val = c.Next();
+                if (val is not ("auto" or "mft" or "directory"))
+                {
+                    stderr.WriteLine("--engine 只支持 auto / mft / directory");
+                    return ExitError;
+                }
+                engine = val;
+            }
             else break;
         }
 
-        var (result, error) = await DiskOperations.AnalyzeDiskAsync(path, top, CancellationToken.None);
+        var (result, error) = await DiskOperations.AnalyzeDiskAsync(path, top, CancellationToken.None, engine);
         if (result is null)
         {
             if (json) stdout.WriteLine(JsonSerializer.Serialize(new { error }, JsonOptions));
@@ -434,7 +446,8 @@ public static class CliCommands
     private static void PrintUsage(TextWriter w)
     {
         w.WriteLine("DiskAnalyzer 命令行用法：");
-        w.WriteLine("  --scan <path> [--top N] [--json]          分析目录占用（只读）");
+            w.WriteLine("  --scan <path> [--top N] [--json] [--engine auto|mft|directory]");
+            w.WriteLine("                                            分析目录占用（只读）；auto=根目录用 MFT，mft=任意目录强制 MFT（需管理员）");
         w.WriteLine("  --scan-garbage [--rules a,b] [--json]     扫描可清理垃圾（只读）");
         w.WriteLine("  --list-rules [--category cat] [--json]    列出清理规则库（含风险/可信度）");
         w.WriteLine("  --clean <ids> [--confirm] [--json]        清理垃圾；未传 --confirm 时仅预览不删除");

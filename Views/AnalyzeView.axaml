@@ -124,7 +124,7 @@
 
             <Border Classes="card" Padding="8" CornerRadius="14">
                 <StackPanel Spacing="6">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                         <Border Grid.Column="0" Background="{DynamicResource BgInputBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" MinHeight="40">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" Margin="12,0">
@@ -138,19 +138,24 @@
                             </Grid>
                         </Border>
 
-                        <Button Grid.Column="1" Classes="icon" Width="36" Height="36" MinHeight="36"
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding EngineLabels}"
+                                  SelectedIndex="{Binding SelectedEngineIndex}"
+                                  Width="122" MinHeight="36" VerticalAlignment="Center"
+                                  ToolTip.Tip="扫描引擎：自动＝磁盘根目录用 MFT 快速扫描、子目录用并行目录枚举；MFT 快速＝任意本地目录强制读取 MFT（需管理员 + NTFS，失败自动回退）；目录枚举＝始终并行目录扫描" />
+
+                        <Button Grid.Column="2" Classes="icon" Width="36" Height="36" MinHeight="36"
                                 Command="{Binding BrowseCommand}" ToolTip.Tip="浏览文件夹">
                             <PathIcon Data="{StaticResource IcoFolderOpen}" Width="17" Height="17" />
                         </Button>
 
-                        <Button Grid.Column="2" Classes="primary" Command="{Binding ScanCommand}"
+                        <Button Grid.Column="3" Classes="primary" Command="{Binding ScanCommand}"
                                 IsVisible="{Binding !IsScanning}" ToolTip.Tip="开始分析 (F5)">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <PathIcon Data="{StaticResource IcoPlay}" Width="15" Height="15" />
                                 <TextBlock Text="开始分析" FontSize="13" FontWeight="SemiBold" />
                             </StackPanel>
                         </Button>
-                        <Button Grid.Column="2" Classes="danger" Command="{Binding CancelCommand}"
+                        <Button Grid.Column="3" Classes="danger" Command="{Binding CancelCommand}"
                                 IsVisible="{Binding IsScanning}" ToolTip.Tip="取消当前扫描">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <PathIcon Data="{StaticResource IcoStop}" Width="13" Height="13" />
