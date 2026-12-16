@@ -442,7 +442,7 @@
 ## 阶段 13：遗留 #4/#5/#6 修复 · 响应式自适应 · 中英本地化 · 多端规划（2026-12 第二轮）
 
 > 来源：用户审阅反馈——先修 audit §3 的 4（可访问性/键盘）与 5（文件锁检测）；认真调校自适应（不同宽高比/缩放/分辨率）；补全球化本地化（英文可选、可扩展多语言）；记录 Android / HarmonyOS 后续规划。
-> 详细记录：`docs/audit-2026-12.md` §6；本地化指南 `docs/localization.md`；移动端规划 `docs/roadmap.md`。
+> 详细记录：`docs/audit-2026-12.md` §6；本地化指南 `docs/localization.md`；平台路线图 `docs/roadmap.md`。
 > 验证：Release/Debug 0 警告 0 错误；**247 测试通过**（较上轮 +14）；`tools/qa_shots.ps1` 对 8 组客户区尺寸 × 4 页面 × 中/英实拍。
 
 | 编号 | 任务 | 状态 |
@@ -454,5 +454,7 @@
 | 13.5 | 中/英翻译：en.shell / en.clean / en.assistant / en.rules / en.core 约 680+ 条；31 条规则内容/分类/可信度、清理/确认/报告、AI 页面+英文系统提示词+工具描述+体检、文件类型、CLI/MCP/DiskOperations、MFT 回退原因、Treemap 绘制文字；zh-CN 行为不变 | ✅ |
 | 13.6 | 语言选择 UI：侧栏宽屏 ComboBox / 窄屏 `中⇄EN` 循环按钮；保存到 settings.json + “重启后生效”提示 + 立即重启（紧凑栏刷新图标）；CLI 支持 `DISKANALYZER_LANG=en` | ✅ |
 | 13.7 | 本地化测试：LocalizationTests（回退/别名/片段加载/上下文/设置往返与损坏容错）+ 既有 247 全绿；CLI 英文 `--help` / `--list-rules` 实测 | ✅ |
-| 13.8 | 文档：docs/localization.md、docs/roadmap.md（Android/HarmonyOS 可行性、权限边界、技术路线、里程碑、跨平台 Core/Platform 拆分建议）、audit §6、本计划阶段 13、截图归档 | ✅ |
+| 13.8 | 文档：docs/localization.md、docs/roadmap.md（桌面优先；Android/HarmonyOS 经复核**暂不立项**，可行性/权限边界保留为存档附录并写明复评触发条件）、audit §6、本计划阶段 13、截图归档 | ✅ |
 | 13.9 | 已知边界：真实 125%/150%/200% 硬件缩放切换与多显示器 DPI 迁移未物理切换（以等效 DIP 尺寸 + Avalonia DIP 布局验证）；1366×768@150% 的 911×512 DIP 低于最小高度；MCP `[Description]` 属性与诊断日志保持中文；语言切换需重启（不做热替换） | 📋 说明 |
+
+> **后续调整（2026-12 复核）**：用户反馈移动端（Android/HarmonyOS）实际清理需求弱，且沙箱/商店限制下做不出桌面版的核心价值；决定**移动端暂不立项、不排期**，精力回到 Windows 桌面（发布工程化、MCP 安全项、重复文件查找、快照对比、USN 增量刷新、规则生态等）。相关评估已存档到 `docs/roadmap.md` 附录并列出复评触发条件。
