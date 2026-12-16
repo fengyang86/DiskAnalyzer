@@ -179,19 +179,7 @@ public sealed class UninstallResidueCleaner : ICleaner
     /// (we only care whether it's under the threshold, not the exact total).
     /// </summary>
     private static long GetDirSizeCapped(DirectoryInfo d, long cap)
-    {
-        long size = 0;
-        try
-        {
-            // 安全枚举：跳过不可访问目录与 junction/符号链接，避免单个受保护目录中断整次扫描。
-            foreach (var f in SafeEnumeration.EnumerateFiles(d))
-            {
-                try { size += f.Length; } catch { }
-                if (size >= cap) return size;   // short-circuit
-            }
-        }
-        catch (UnauthorizedAccessException) { }
-        catch (IOException) { }
-        return size;
-    }
+        // 单次轻量递归枚举（不物化 FileInfo/DirectoryInfo）：跳过不可访问目录与
+        // junction/符号链接，达到 cap 即短路返回。
+        => FastTreeWalk.SumFileBytesCapped(d.FullName, cap, CancellationToken.None);
 }

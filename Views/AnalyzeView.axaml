@@ -89,6 +89,22 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <Border IsVisible="{Binding IsMftAccelerationReady}" Background="{DynamicResource SuccessSoftBrush}"
+                            BorderBrush="#1E4D3C" BorderThickness="1" CornerRadius="14" Padding="9,5"
+                            ToolTip.Tip="当前为管理员模式：NTFS 磁盘根目录将直接读取 MFT 主文件表，整盘扫描从分钟级降到秒级">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Data="{StaticResource IcoBolt}" Width="12" Height="12" Foreground="{DynamicResource SuccessBrush}" />
+                            <TextBlock Text="MFT 加速就绪" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Button Classes="ghost" Padding="9,5" MinHeight="28" CornerRadius="8"
+                            IsVisible="{Binding ShowMftHint}" Command="{Binding RestartElevatedCommand}"
+                            ToolTip.Tip="以管理员身份重启后，扫描 NTFS 磁盘根目录（如 C:\）将直接读取 MFT 主文件表，速度提升一个数量级；当前使用并行目录枚举">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Data="{StaticResource IcoBolt}" Width="12" Height="12" />
+                            <TextBlock Text="开启 MFT 加速（需管理员）" FontSize="11" />
+                        </StackPanel>
+                    </Button>
                     <Border IsVisible="{Binding IsScanning}" Background="{DynamicResource AccentSoftBrush}"
                             BorderBrush="#23445F" BorderThickness="1" CornerRadius="16" Padding="12,5">
                         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -290,9 +306,17 @@
                     <TextBlock Text="{Binding FilterSummary}" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}"
                                VerticalAlignment="Center" IsVisible="{Binding HasFilterSummary}" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding CurrentPathText}" FontSize="11"
-                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
-                           MaxWidth="420" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CurrentPathText}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border IsVisible="{Binding HasScanEngine}" Background="{DynamicResource AccentSoftBrush}"
+                            BorderBrush="#23445F" BorderThickness="1" CornerRadius="6" Padding="7,2"
+                            ToolTip.Tip="{Binding ScanEngineTip}" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ScanEngineText}" FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentTextBrush}" />
+                    </Border>
+                    <TextBlock Text="{Binding CurrentPathText}" FontSize="11"
+                               Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
+                               MaxWidth="380" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CurrentPathText}" />
+                </StackPanel>
             </Grid>
 
             <!-- File table card -->

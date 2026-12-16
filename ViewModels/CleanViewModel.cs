@@ -406,7 +406,7 @@ public partial class CleanViewModel : ObservableObject
         ProgressMaximum = Math.Max(1, Rows.Count);
         ProgressValue = 0;
         StatusText = Rows.Count > 0
-            ? $"正在扫描 1/{Rows.Count} · {Rows[0].Name}"
+            ? $"正在并行扫描 {Rows.Count} 项规则…"
             : "正在扫描…";
 
         try
@@ -418,8 +418,10 @@ public partial class CleanViewModel : ObservableObject
                 var total = Math.Max(1, p.total);
                 ProgressMaximum = total;
                 ProgressValue = p.done;
-                if (p.done < p.total && p.done < Rows.Count)
-                    StatusText = $"正在扫描 {p.done + 1}/{p.total} · {Rows[p.done].Name}";
+                // Rules are scanned in parallel, so `done` is the completed count (not a
+                // rule index). Avoid naming a rule that may not be the one running.
+                if (p.done < p.total)
+                    StatusText = $"正在并行扫描 {p.done}/{p.total}…";
             });
 
             await _service.ScanAsync(all, cts.Token, progress);

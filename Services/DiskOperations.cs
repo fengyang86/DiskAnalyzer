@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using DiskAnalyzer.Services.Cleaning;
 using DiskAnalyzer.Services.Cleaning.Rules;
+using DiskAnalyzer.Services.Mft;
 
 namespace DiskAnalyzer.Services;
 
@@ -13,7 +14,7 @@ public sealed record DirectoryUsage(string Path, long Size, double Percent);
 
 /// <summary>目录分析结果（结构化，供 CLI / MCP 各自格式化）。</summary>
 public sealed record DiskAnalysis(string Path, long TotalBytes, int FileCount, int DirectoryCount,
-    IReadOnlyList<DirectoryUsage> TopDirectories);
+    IReadOnlyList<DirectoryUsage> TopDirectories, string Engine = "directory");
 
 /// <summary>一条规则的摘要信息。</summary>
 public sealed record RuleSummary(string Id, string Name, string Category, string CategoryName, string CategoryIcon, string AppName,
@@ -47,6 +48,23 @@ public static class DiskOperations
         if (string.IsNullOrWhiteSpace(path) || !System.IO.Directory.Exists(path))
             return (null, "路径不存在或不可访问：" + path);
 
+        // Fast path: NTFS MFT scan (elevated + drive root only). Falls back silently.
+        if (MftDiskScanner.CanAttempt && MftDiskScanner.IsDriveRootPath(path, out _))
+        {
+            var (mft, _) = await MftDiskScanner.TryScanAsync(path, null, cancellationToken).ConfigureAwait(false);
+            if (mft is not null)
+            {
+                var mftTop = mft.Root.Children
+                    .Where(c => c.IsDirectory && c.Size > 0)
+                    .OrderByDescending(c => c.Size)
+                    .Take(Math.Clamp(topDirectories, 1, 100))
+                    .Select(c => new DirectoryUsage(c.FullPath, c.Size,
+                        mft.Root.Size > 0 ? (double)c.Size / mft.Root.Size * 100 : 0))
+                    .ToList();
+                return (new DiskAnalysis(path, mft.Root.Size, mft.FileCount, mft.DirectoryCount, mftTop, "mft"), null);
+            }
+        }
+
         var scanner = new DiskScanner();
         var root = scanner.CreateRoot(path);
         await scanner.ScanAsync(root, cancellationToken);
@@ -65,7 +83,7 @@ public static class DiskOperations
                 root.Size > 0 ? (double)c.Size / root.Size * 100 : 0))
             .ToList();
 
-        var result = new DiskAnalysis(path, root.Size, scanner.FilesSoFar, root.DirectoryCount, top);
+        var result = new DiskAnalysis(path, root.Size, scanner.FilesSoFar, root.DirectoryCount, top, "directory");
         return (result, null);
     }
 

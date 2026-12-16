@@ -385,3 +385,30 @@
 > ✅ **完成记录（2026-12-16）**：Release 0 错误 0 警告；`dotnet test -c Release` 176 通过（含 50 个 AI 测试）；
 > 运行时截图确认未配置状态（设置卡展开、状态胶囊「未配置模型 · 仅本地体检可用」、建议 chip、输入行）正常；全程不配置 Key 也能使用本地体检。
 > 安全边界由构造保证：应用内不存在任何 clean/delete/shell 工具，模型硬调写工具被拒绝（有单测）；删除只走「垃圾清理」页 → 确认页 → 回收站。
+
+---
+
+## 阶段 11：性能优化（并行扫描 + NTFS MFT 快速扫描）
+
+> **背景**：用户明确「性能提升是第一位」，并追问能否支持 MFT / USN 扫描。
+> 结论：USN 记录没有文件大小，无法算占用；直接读取 NTFS **$MFT** 记录（WizTree 同路线）作为管理员快速路径，非管理员/非 NTFS/子目录走重写的**并行目录枚举**回退；垃圾清理扫描同步做单遍枚举 + 并行化。
+> 完整数据、口径说明、验证记录与限制见 [performance.md](performance.md)。
+
+| 编号 | 任务 | 状态 |
+|---|---|---|
+| 11.1 | 重写 `DiskScanner`：`FileSystemEnumerable<T>` 单次枚举拿全字段 + 工作窃取并行 + 原子累计 + 每目录 Top-200 文件节点 + 惰性 `Children` + 无绑定节点跳过事件 | ✅ |
+| 11.2 | 新增 `Services/Mft/*`：卷句柄/NTFS 卷信息、`$MFT` runlist、记录解码（USA fixup、`$FILE_NAME`/`$STANDARD_INFORMATION`/`$DATA`、reparse 跳过、Win32 名优先）、扇区对齐读、分块并行解析 | ✅ |
+| 11.3 | 修复 `$ATTRIBUTE_LIST`（0x20）：base 无 `$DATA` 的文件（pagefile/hiberfil/swapfile 等 29,691 个）并行读扩展记录回填真实大小（补回约 85 GB 误算为 0 的数据） | ✅ |
+| 11.4 | `MftTreeBuilder`：目录树/大小/计数/Top-200/汇总节点，并行装配；汇总与 MFT 口径验证 | ✅ |
+| 11.5 | 双引擎接线：`MainWindowViewModel`（管理员+驱动器根→MFT，失败回退；进度/引擎徽章）、`DiskOperations.AnalyzeDiskAsync`、CLI `engine` 字段、MCP 自动受益 | ✅ |
+| 11.6 | 页头 MFT 提示：非管理员「开启 MFT 加速（需管理员）」一键提权；管理员「MFT 加速就绪」；结果引擎徽章 | ✅ |
+| 11.7 | 垃圾扫描：`FastTreeWalk` 单遍枚举、重规则分区并行、`DiskCleanerService` 4 规则并行（隔离/进度/取消/ScanErrors 稳定）、进度文案适配并行 | ✅ |
+| 11.8 | 测试：MFT 解析/属性列表/树构建 11 项 + 并行扫描器 5 项 + ApplyMftResult 1 项 + 清理扫描 12 项；全套 **208 通过** | ✅ 完成（2026-12-16） |
+| 11.9 | 文档：[performance.md](performance.md)（基准、口径差异、限制、诊断开关）、cli/ui/plan 同步 | ✅ |
+
+> ✅ **完成记录（2026-12-16）**：
+> - 非管理员 C:\：**222.2s → 15.0s（CLI）/ 12.5s（GUI）**；LocalAppData 23.5s → 2.0s；小目录 0.25s；
+> - 管理员 MFT：**≈9.5–10.2s**（读 2.97 GB / 2.9M 条记录 ≈5s + 属性列表并行解析 ≈0.95s + 并行建树 ≈2.6–2.9s）；提权目录枚举对照 28.8–41.2s；
+> - 清理全量扫描：**9.7–16.6s → 2.2–2.3s**（空闲）/ 4.8s（高负载）；`user.old.logs` 12.1–14.1s → 2.9–3.2s；
+> - Release 0 警告 0 错误；`dotnet test -c Release` **208 通过**；真机提权 `--scan C:\ --json` 验证 `engine=mft`、425.38 GiB / 1,352,110 文件 / 350,368 目录（pagefile 20.43 GB、hiberfil 13.63 GB 正确）。
+> - 已知遗留：MFT 仅驱动器根（子目录走并行枚举）；需管理员（页头已引导提权）；硬链接去重口径与资源管理器不同；管理员 GUI 截图被全屏游戏遮挡未完成（CLI 同引擎 + VM 单测 + 非管理员 GUI 路径已覆盖）；USN 增量刷新与惰性文件节点列为后续优化。

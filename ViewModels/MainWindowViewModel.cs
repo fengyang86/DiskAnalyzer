@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DiskAnalyzer.Models;
 using DiskAnalyzer.Services;
+using DiskAnalyzer.Services.Mft;
 
 namespace DiskAnalyzer.ViewModels;
 
@@ -138,6 +139,12 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private int _totalFolders;
     [ObservableProperty] private string _elapsedText = "—";
 
+    /// <summary>Which engine produced the last result ("MFT 快速扫描" / "目录枚举").</summary>
+    [ObservableProperty] private string _scanEngineText = "";
+    [ObservableProperty] private string _scanEngineTip = "";
+    public bool HasScanEngine => ScanEngineText.Length > 0;
+    partial void OnScanEngineTextChanged(string value) => OnPropertyChanged(nameof(HasScanEngine));
+
     public string TotalSizeText => SizeFormatter.Format(TotalSize);
     public string TotalFilesText => $"{TotalFiles:N0}";
     public string TotalFoldersText => $"{TotalFolders:N0}";
@@ -148,6 +155,12 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty] private bool _isElevated = ElevationService.IsRunningAsAdministrator();
     public bool IsNotElevated => !IsElevated;
+
+    /// <summary>True when the NTFS MFT fast scanner is available in this process.</summary>
+    public bool IsMftAccelerationReady => MftDiskScanner.CanAttempt;
+
+    /// <summary>Show the "enable MFT acceleration" hint when not elevated.</summary>
+    public bool ShowMftHint => OperatingSystem.IsWindows() && !IsElevated;
 
     [RelayCommand]
     private void RestartElevated()
@@ -463,9 +476,12 @@ public partial class MainWindowViewModel : ViewModelBase
         }
 
         _cts = new CancellationTokenSource();
+        var token = _cts.Token;
         IsScanning = true;
         ScanCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        _scanStart = DateTime.Now;
         StatusText = $"正在扫描 {SelectedPath} …";
         ProgressText = "";
         ScanPercent = 0;
@@ -476,30 +492,77 @@ public partial class MainWindowViewModel : ViewModelBase
         ElapsedText = "0.0s";
         FilterText = "";
         FilterSummary = "";
+        ScanEngineText = "";
+        ScanEngineTip = "";
         Roots.Clear();
         _liveNodes.Clear();
+        _uiTimer?.Stop();
+        _uiTimer = null;
+        _scanner = null;
+        _root = null;
+        HasAnalysis = false;
+        CurrentNode = null;
+        TreemapRoot = null;
 
         _estimatedTotal = EstimateUsedSpace(SelectedPath);
         IsPercentKnown = _estimatedTotal > 0;
-        _scanStart = DateTime.Now;
-
-        _scanner = new DiskScanner();
-        _root = _scanner.CreateRoot(SelectedPath);
-        _root.IsExpanded = true;
-        HasAnalysis = true;
-        Roots.Add(_root);
-        CurrentNode = _root;
-        _liveNodes.Add(_root);
-        TreemapRoot = _root;   // feed the treemap immediately for live rendering
-
-        // Drive the live tree updates on the UI thread at ~5 fps.
-        _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-        _uiTimer.Tick += (_, _) => PumpUi();
-        _uiTimer.Start();
 
         try
         {
-            await _scanner.ScanAsync(_root, _cts.Token);
+            // ---- Fast path: read the NTFS Master File Table (elevated + drive root only).
+            if (IsMftAccelerationReady && MftDiskScanner.IsDriveRootPath(SelectedPath, out _))
+            {
+                var mftProgress = new Progress<MftProgress>(p =>
+                {
+                    if (!IsScanning) return;
+                    switch (p.Phase)
+                    {
+                        case MftPhase.Opening:
+                            StatusText = "正在打开卷并定位 MFT…";
+                            break;
+                        case MftPhase.ReadingMft:
+                            var pct = p.RecordsTotal > 0 ? (double)p.RecordsProcessed / p.RecordsTotal * 100.0 : 0;
+                            ScanPercent = Math.Clamp(pct, 0, 99.9);
+                            ProgressText = $"读取 MFT 记录 {p.RecordsProcessed:N0} / {p.RecordsTotal:N0}（{pct:0.0}%）";
+                            StatusText = $"正在读取 MFT：{p.RecordsProcessed:N0} / {p.RecordsTotal:N0} 条记录…";
+                            ElapsedText = $"{sw.Elapsed.TotalSeconds:0.0}s";
+                            break;
+                        case MftPhase.BuildingTree:
+                            ScanPercent = 99.9;
+                            ProgressText = "正在构建目录树…";
+                            StatusText = "正在根据 MFT 构建目录树…";
+                            break;
+                    }
+                });
+
+                var (mft, _) = await MftDiskScanner.TryScanAsync(SelectedPath, mftProgress, token);
+                if (mft is not null)
+                {
+                    ApplyMftResult(mft, sw.Elapsed);
+                    return;
+                }
+                // Fall through to the directory scanner (non-NTFS volume / parse failure / etc.).
+                StatusText = $"正在扫描 {SelectedPath} …";
+                ScanPercent = 0;
+                ProgressText = "";
+            }
+
+            // ---- Fallback: parallel directory enumeration with live tree updates.
+            _scanner = new DiskScanner();
+            _root = _scanner.CreateRoot(SelectedPath);
+            _root.IsExpanded = true;
+            HasAnalysis = true;
+            Roots.Add(_root);
+            CurrentNode = _root;
+            _liveNodes.Add(_root);
+            TreemapRoot = _root;   // feed the treemap immediately for live rendering
+
+            // Drive the live tree updates on the UI thread at ~5 fps.
+            _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+            _uiTimer.Tick += (_, _) => PumpUi();
+            _uiTimer.Start();
+
+            await _scanner.ScanAsync(_root, token);
             _uiTimer.Stop();
             PumpUi();              // final drain
             FinalizeTree(_root);
@@ -512,13 +575,14 @@ public partial class MainWindowViewModel : ViewModelBase
             TotalFiles = totalFiles;
             ScanPercent = 100;
             TreemapRoot = _root;   // feed the treemap view
-            var elapsed = DateTime.Now - _scanStart;
+            var elapsed = sw.Elapsed;
             ElapsedText = $"{elapsed.TotalSeconds:0.0}s";
             StatsText = $"总计 {SizeFormatter.Format(_root.Size)} · {totalFiles:N0} 个文件 · {_root.DirectoryCount:N0} 个文件夹";
             StatusText = $"完成：{SizeFormatter.Format(_root.Size)} · " +
                          $"{totalFiles:N0} 个文件 · {_root.DirectoryCount:N0} 个文件夹 · " +
                          $"用时 {elapsed.TotalSeconds:0.0}s";
             ProgressText = "";
+            SetScanEngine(usedMft: false);
             // If the user typed a filter while scanning, apply it to the fresh tree.
             if (!string.IsNullOrWhiteSpace(FilterText))
                 ApplyFilter(FilterText);
@@ -529,18 +593,19 @@ public partial class MainWindowViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            _uiTimer.Stop();
-            PumpUi();
+            _uiTimer?.Stop();
+            if (_scanner is not null) PumpUi();
             TotalFiles = _scanner?.FilesSoFar ?? 0;
-            TotalFolders = _root.DirectoryCount;
-            StatsText = $"已统计 {SizeFormatter.Format(_root.Size)} · {(_scanner?.FilesSoFar ?? 0):N0} 个文件";
-            ElapsedText = $"{(DateTime.Now - _scanStart).TotalSeconds:0.0}s";
+            TotalFolders = _root?.DirectoryCount ?? 0;
+            if (_root is not null)
+                StatsText = $"已统计 {SizeFormatter.Format(_root.Size)} · {(_scanner?.FilesSoFar ?? 0):N0} 个文件";
+            ElapsedText = $"{sw.Elapsed.TotalSeconds:0.0}s";
             StatusText = "扫描已取消";
             ProgressText = "";
         }
         catch (Exception ex)
         {
-            _uiTimer.Stop();
+            _uiTimer?.Stop();
             StatsText = "";
             StatusText = $"扫描出错：{ex.Message}";
             ProgressText = "";
@@ -548,11 +613,52 @@ public partial class MainWindowViewModel : ViewModelBase
         finally
         {
             IsScanning = false;
+            _uiTimer?.Stop();
             _cts?.Dispose();
             _cts = null;
             ScanCommand.NotifyCanExecuteChanged();
             CancelCommand.NotifyCanExecuteChanged();
         }
+    }
+
+    /// <summary>Applies a completed MFT fast scan to the UI state (no live tree needed).</summary>
+    private void ApplyMftResult(MftScanResult mft, TimeSpan elapsed)
+    {
+        _root = mft.Root;
+        _root.IsExpanded = true;
+        Roots = new ObservableCollection<FileSystemNode> { _root };
+        CurrentNode = _root;
+        TreemapRoot = _root;
+        TotalSize = _root.Size;
+        TotalFiles = mft.FileCount;
+        TotalFolders = mft.DirectoryCount;
+        HasAnalysis = true;
+        ScanPercent = 100;
+        ProgressText = "";
+        ElapsedText = $"{elapsed.TotalSeconds:0.0}s";
+        StatsText = $"总计 {SizeFormatter.Format(_root.Size)} · {mft.FileCount:N0} 个文件 · {mft.DirectoryCount:N0} 个文件夹";
+        StatusText = $"完成（MFT 快速扫描）：{SizeFormatter.Format(_root.Size)} · " +
+                     $"{mft.FileCount:N0} 个文件 · {mft.DirectoryCount:N0} 个文件夹 · 用时 {elapsed.TotalSeconds:0.0}s";
+        SetScanEngine(usedMft: true);
+        OnPropertyChanged(nameof(CurrentItems));
+        OnPropertyChanged(nameof(IsCurrentEmpty));
+        OnPropertyChanged(nameof(CurrentCountText));
+        OnPropertyChanged(nameof(CurrentSizeText));
+        OnPropertyChanged(nameof(IsDragOver));
+        ScanTick++;
+        // The MFT builder sorts children by size descending; re-sort if the user selected another order.
+        if (SelectedSort.Key != SortKey.Size || SelectedSort.Ascending)
+            ReSortTree();
+    }
+
+    private void SetScanEngine(bool usedMft)
+    {
+        ScanEngineText = usedMft ? "MFT 快速扫描" : "目录枚举";
+        ScanEngineTip = usedMft
+            ? "直接读取 NTFS 主文件表（$MFT），整盘扫描从分钟级降到秒级"
+            : (IsElevated
+                ? "并行目录枚举（非 NTFS 卷或 MFT 不可用时的回退）"
+                : "并行目录枚举；以管理员身份重启后可启用 NTFS MFT 秒级扫描");
     }
 
     // Attach newly discovered directories and publish accumulated sizes.
@@ -705,6 +811,10 @@ public partial class MainWindowViewModel : ViewModelBase
         var files = node.TakeBgFiles();
         foreach (var f in files) f.PublishFromBackground();
 
+        // The parallel scanner only materialises each directory's top-200 files
+        // as nodes; FileCount still holds the true direct-file count, so the
+        // "… 其余 N 项" summary can be reconstructed exactly.
+        var totalChildren = node.Children.Count + node.FileCount;
         var all = new List<FileSystemNode>(node.Children.Count + files.Count);
         all.AddRange(node.Children);   // subdirectories attached during the scan
         all.AddRange(files);
@@ -713,20 +823,20 @@ public partial class MainWindowViewModel : ViewModelBase
         all.Sort((a, b) => b.Size.CompareTo(a.Size));
 
         List<FileSystemNode> kept;
-        if (all.Count <= MaxChildrenPerDir)
+        if (totalChildren <= MaxChildrenPerDir && all.Count <= MaxChildrenPerDir)
         {
             kept = all;
         }
         else
         {
             kept = new List<FileSystemNode>(MaxChildrenPerDir + 1);
-            long otherSize = 0;
-            var otherCount = 0;
-            for (var i = 0; i < all.Count; i++)
+            long keptSum = 0;
+            for (var i = 0; i < all.Count && i < MaxChildrenPerDir; i++)
             {
-                if (i < MaxChildrenPerDir) kept.Add(all[i]);
-                else { otherSize += all[i].Size; otherCount++; }
+                kept.Add(all[i]);
+                keptSum += all[i].Size;
             }
+            var otherCount = Math.Max(0, totalChildren - kept.Count);
             var summary = new FileSystemNode
             {
                 Name = $"… 其余 {otherCount:N0} 项",
@@ -734,7 +844,9 @@ public partial class MainWindowViewModel : ViewModelBase
                 Kind = NodeKind.File,
                 Parent = node
             };
-            summary.Size = otherSize;
+            // node.Size includes every descendant; subtracting the kept direct
+            // children leaves exactly the size of the folded-away items.
+            summary.Size = Math.Max(0, node.Size - keptSum);
             kept.Add(summary);
         }
 

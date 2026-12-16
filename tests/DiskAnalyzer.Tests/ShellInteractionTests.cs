@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reflection;
 using DiskAnalyzer.Models;
+using DiskAnalyzer.Services.Mft;
 using DiskAnalyzer.ViewModels;
 using Xunit;
 
@@ -155,5 +157,36 @@ public class ShellInteractionTests
         Assert.NotEqual("正在扫描 X", vm.ShellStatusText);
         vm.NavigateCommand.Execute("Assistant");
         Assert.Contains("只读", vm.ShellStatusText);
+    }
+
+    [Fact]
+    public void ApplyMftResult_UpdatesShellStateAndEngineBadge()
+    {
+        var records = new List<MftRecordInfo>
+        {
+            new(100, 5, "A", IsDirectory: true, Size: 0, LastModified: default),
+            new(200, 100, "a.bin", IsDirectory: false, Size: 2000, LastModified: default),
+            new(300, 5, "root.bin", IsDirectory: false, Size: 1000, LastModified: default),
+        };
+        var built = MftTreeBuilder.Build(records, @"C:\", default);
+        var mft = new MftScanResult(built.Root, built.TotalBytes, built.FileCount, built.DirectoryCount);
+
+        var vm = new MainWindowViewModel();
+        var apply = typeof(MainWindowViewModel)
+            .GetMethod("ApplyMftResult", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        apply.Invoke(vm, new object[] { mft, TimeSpan.FromSeconds(2.34) });
+
+        Assert.True(vm.HasAnalysis);
+        Assert.Equal(3000, vm.TotalSize);
+        Assert.Equal(2, vm.TotalFiles);
+        Assert.Equal(1, vm.TotalFolders);
+        Assert.Equal("2.3s", vm.ElapsedText);
+        Assert.Equal("MFT 快速扫描", vm.ScanEngineText);
+        Assert.True(vm.HasScanEngine);
+        Assert.Same(built.Root, vm.CurrentNode);
+        Assert.Same(built.Root, vm.TreemapRoot);
+        Assert.Single(vm.Roots);
+        Assert.Equal(2, vm.CurrentItems!.Count); // dir A + root.bin
+        Assert.False(vm.IsCurrentEmpty);
     }
 }

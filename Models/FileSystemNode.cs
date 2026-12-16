@@ -35,7 +35,22 @@ public sealed class FileSystemNode : INotifyPropertyChanged
     public void IncrementBgFileCount() => Interlocked.Increment(ref _bgFileCount);
     public int ReadBgFileCount() => Volatile.Read(ref _bgFileCount);
 
-    public int DirectoryCount { get; set; }
+    // And for the recursive directory counter (parallel scanner accumulates).
+    private int _bgDirCount;
+    public void AddBgDirectoryCount(int delta) => Interlocked.Add(ref _bgDirCount, delta);
+    public int ReadBgDirectoryCount() => Volatile.Read(ref _bgDirCount);
+
+    private int _directoryCount;
+    public int DirectoryCount
+    {
+        get => _directoryCount;
+        set
+        {
+            if (_directoryCount == value) return;
+            _directoryCount = value;
+            OnPropertyChanged();
+        }
+    }
     public bool IsAccessDenied { get; set; }
 
     // Background-collected file children (attached top-N at finalize time).
@@ -96,10 +111,13 @@ public sealed class FileSystemNode : INotifyPropertyChanged
 
     public FileSystemNode? Parent { get; set; }
 
-    private ObservableCollection<FileSystemNode> _children = new();
+    // Lazily created: file nodes (the vast majority of tree nodes on a full-drive
+    // scan) never need a child collection; allocating one per file wastes millions
+    // of bytes and GC time.
+    private ObservableCollection<FileSystemNode>? _children;
     public ObservableCollection<FileSystemNode> Children
     {
-        get => _children;
+        get => _children ??= new ObservableCollection<FileSystemNode>();
         set
         {
             if (ReferenceEquals(_children, value)) return;
@@ -171,14 +189,41 @@ public sealed class FileSystemNode : INotifyPropertyChanged
     {
         var changed = false;
         var s = ReadBgSize();
-        if (s != _size) { Size = s; changed = true; }
+        if (s != _size)
+        {
+            _size = s;
+            changed = true;
+            // Only raise events for nodes that are actually bound to the UI.
+            // Deep-tree nodes (the majority while scanning a whole drive) have
+            // no subscribers; skipping the event storm saves tens of ms per tick.
+            if (PropertyChanged is not null)
+            {
+                OnPropertyChanged(nameof(Size));
+                OnPropertyChanged(nameof(SizeText));
+                OnPropertyChanged(nameof(PercentOfRoot));
+                OnPropertyChanged(nameof(PercentText));
+            }
+        }
         var f = ReadBgFileCount();
-        if (f != _fileCount) { FileCount = f; changed = true; }
+        if (f != _fileCount)
+        {
+            _fileCount = f;
+            changed = true;
+            if (PropertyChanged is not null) OnPropertyChanged(nameof(FileCountText));
+        }
+        var d = ReadBgDirectoryCount();
+        if (d != _directoryCount)
+        {
+            _directoryCount = d;
+            changed = true;
+            if (PropertyChanged is not null) OnPropertyChanged(nameof(DirectoryCount));
+        }
         return changed;
     }
 
     public void RefreshPercent()
     {
+        if (PropertyChanged is null) return;
         OnPropertyChanged(nameof(PercentOfRoot));
         OnPropertyChanged(nameof(PercentText));
     }

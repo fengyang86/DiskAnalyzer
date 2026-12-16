@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Enumeration;
 using System.Threading;
 using System.Threading.Tasks;
 using DiskAnalyzer.Models.Cleaning;
@@ -70,12 +71,11 @@ public abstract class CleanerBase : ICleaner
     private long ScanRoot(string root, CancellationToken token)
     {
         long total = 0;
-        var info = new DirectoryInfo(root);
 
         // Option A: delete the root directory itself entirely.
         if (DeleteRootItself)
         {
-            var size = TryGetSize(info);
+            var size = FastTreeWalk.SumFileBytes(root, token);
             if (size > 0)
             {
                 _items.Add(new CleanItem { Path = root, Size = size, IsDirectory = true });
@@ -85,48 +85,47 @@ public abstract class CleanerBase : ICleaner
         }
 
         // Option B: scan contents, matching individual files.
-        // 使用安全枚举：跳过不可访问目录与重解析点（junction/符号链接），
-        // 单个目录的访问异常/枚举中断不会让整次扫描失败（也避免 junction 循环）。
-        foreach (var entry in SafeEnumeration.EnumerateFileSystemInfos(info))
-        {
-            token.ThrowIfCancellationRequested();
-            try
-            {
-                if (entry is FileInfo f && MatchesFile(f.FullName))
-                {
-                    var len = f.Length;
-                    _items.Add(new CleanItem { Path = f.FullName, Size = len, IsDirectory = false });
-                    total += len;
-                }
-                else if (entry is DirectoryInfo d)
-                {
-                    // Only empty directories are themselves cleanable. Files
-                    // inside non-empty dirs are already counted individually
-                    // above, so don't add the dir's size here (would double-count).
-                    var size = TryGetSize(d);
-                    if (size == 0)
-                        _items.Add(new CleanItem { Path = d.FullName, Size = 0, IsDirectory = true });
-                }
-            }
-            catch (UnauthorizedAccessException) { }
-            catch (IOException) { }
-        }
-        return total;
-    }
-
-    private static long TryGetSize(DirectoryInfo d)
-    {
-        long size = 0;
+        // 单次 FileSystemEnumerable 递归遍历（不物化 FileInfo/DirectoryInfo）：
+        // 跳过不可访问目录与重解析点（junction/符号链接），避免 Access Denied 中断扫描与循环；
+        // 空目录判定在遍历结束后自底向上统一完成。
+        var items = _items;
+        var dirs = new List<FastTreeWalk.DirEntry>();
+        var dirIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string>? pendingParents = null;
         try
         {
-            foreach (var f in SafeEnumeration.EnumerateFiles(d))
+            var enumerable = new FileSystemEnumerable<byte>(root, (ref FileSystemEntry entry) =>
             {
-                try { size += f.Length; } catch { }
-            }
+                if (entry.IsDirectory)
+                {
+                    FastTreeWalk.AddDirectory(dirs, dirIndex, ref entry);
+                    return 0;
+                }
+
+                var length = entry.Length;
+                if (length > 0)
+                    FastTreeWalk.MarkParentHasBytes(dirs, dirIndex, entry.Directory, ref pendingParents);
+
+                var fullPath = entry.ToFullPath();
+                if (MatchesFile(fullPath))
+                {
+                    items.Add(new CleanItem { Path = fullPath, Size = length, IsDirectory = false });
+                    total += length;
+                }
+                return 0;
+            }, FastTreeWalk.Options);
+
+            foreach (var _ in enumerable)
+                token.ThrowIfCancellationRequested();
         }
-        catch (UnauthorizedAccessException) { }
-        catch (IOException) { }
-        return size;
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (FastTreeWalk.IsBenign(ex)) { }
+
+        // Only empty directories (no non-zero-byte file in the subtree) are themselves cleanable.
+        // Files inside non-empty dirs are already counted individually above, so don't add the
+        // dir's size here (would double-count).
+        FastTreeWalk.EmitEmptyDirectories(dirs, dirIndex, pendingParents, items, token);
+        return total;
     }
 
     public Task<CleanResult> CleanAsync(IProgress<int>? progress, CancellationToken token)
@@ -174,74 +173,5 @@ public abstract class CleanerBase : ICleaner
 
         _items.Clear();
         return Task.FromResult(new CleanResult(freed, processed, failed, errors, failedPaths));
-    }
-}
-
-/// <summary>
-/// 安全的递归枚举：跳过不可访问目录与重解析点（junction / 符号链接），
-/// 并把枚举过程中的 Access/IO 异常视为"该分支结束"，绝不向外抛出。
-/// 清理规则经常以 %LOCALAPPDATA% 等大目录为根，其中存在 Application Data
-/// 之类的 junction 循环与受保护目录；旧的 SearchOption.AllDirectories 在
-/// foreach 迭代阶段抛异常会让整条扫描管线中断。
-/// </summary>
-internal static class SafeEnumeration
-{
-    private static EnumerationOptions CreateOptions() => new()
-    {
-        RecurseSubdirectories = true,
-        IgnoreInaccessible = true,
-        // 跳过 junction / 符号链接（防止循环与重复计数）；隐藏/系统文件仍需包含
-        // （缓存与日志常带 Hidden/System 属性），因此 AttributesToSkip 只设 ReparsePoint。
-        AttributesToSkip = FileAttributes.ReparsePoint,
-        ReturnSpecialDirectories = false,
-    };
-
-    private static bool IsBenign(Exception ex)
-        => ex is UnauthorizedAccessException or IOException or System.Security.SecurityException;
-
-    /// <summary>递归枚举目录下的文件与子目录（跳过重解析点；不可访问的分支被跳过）。</summary>
-    public static IEnumerable<FileSystemInfo> EnumerateFileSystemInfos(DirectoryInfo root)
-    {
-        IEnumerator<FileSystemInfo>? enumerator = null;
-        try
-        {
-            enumerator = root.EnumerateFileSystemInfos("*", CreateOptions()).GetEnumerator();
-        }
-        catch (Exception ex) when (IsBenign(ex)) { yield break; }
-
-        using (enumerator)
-        {
-            while (true)
-            {
-                bool moved;
-                try { moved = enumerator.MoveNext(); }
-                catch (Exception ex) when (IsBenign(ex)) { yield break; }
-                if (!moved) yield break;
-                yield return enumerator.Current;
-            }
-        }
-    }
-
-    /// <summary>递归枚举目录下的文件（跳过重解析点；不可访问的分支被跳过）。</summary>
-    public static IEnumerable<FileInfo> EnumerateFiles(DirectoryInfo root)
-    {
-        IEnumerator<FileInfo>? enumerator = null;
-        try
-        {
-            enumerator = root.EnumerateFiles("*", CreateOptions()).GetEnumerator();
-        }
-        catch (Exception ex) when (IsBenign(ex)) { yield break; }
-
-        using (enumerator)
-        {
-            while (true)
-            {
-                bool moved;
-                try { moved = enumerator.MoveNext(); }
-                catch (Exception ex) when (IsBenign(ex)) { yield break; }
-                if (!moved) yield break;
-                yield return enumerator.Current;
-            }
-        }
     }
 }

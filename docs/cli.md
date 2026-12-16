@@ -42,11 +42,15 @@ DiskAnalyzer.exe --clean user.temp --confirm --json
   "totalText": "117.74 MB",
   "fileCount": 5000,
   "directoryCount": 300,
+  "engine": "directory",
   "directories": [
     { "path": "D:\\big", "sizeBytes": 90000000, "sizeText": "85.83 MB", "percent": 72.9 }
   ]
 }
 ```
+
+> `engine` 取值：`directory`（并行目录枚举，默认）或 `mft`（管理员身份 + NTFS 磁盘根目录时直接读取 MFT 快速扫描）。
+> 文本输出对应一行「引擎：目录枚举 / MFT 快速扫描」。详见 [性能优化记录](performance.md)。
 
 ### --list-rules [--category <cat>] [--json] [--rules-dir <dir>]
 

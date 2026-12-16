@@ -138,6 +138,7 @@ public static class CliCommands
                 totalText = SizeFormatter.Format(result.TotalBytes),
                 fileCount = result.FileCount,
                 directoryCount = result.DirectoryCount,
+                engine = result.Engine,
                 directories = result.TopDirectories.Select(d => new
                 {
                     path = d.Path,
@@ -154,6 +155,7 @@ public static class CliCommands
             sb.AppendLine("  总计：" + SizeFormatter.Format(result.TotalBytes));
             sb.AppendLine("  文件数：" + result.FileCount.ToString("N0"));
             sb.AppendLine("  文件夹数：" + result.DirectoryCount.ToString("N0"));
+            sb.AppendLine("  引擎：" + (result.Engine == "mft" ? "MFT 快速扫描" : "目录枚举"));
             sb.AppendLine("占用最大的 " + result.TopDirectories.Count + " 个子目录：");
             var rank = 1;
             foreach (var d in result.TopDirectories)
