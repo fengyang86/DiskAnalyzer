@@ -121,8 +121,11 @@ public partial class AssistantViewModel : ObservableObject
     /// <summary>设置卡片是否显示：手动展开，或尚未配置时默认展开引导。</summary>
     public bool IsSettingsVisible => IsSettingsOpen || !IsConfigured;
 
-    /// <summary>标题栏状态胶囊文案。</summary>
-    public string StatusPillText => IsConfigured ? $"已连接 {Model.Trim()}" : "未配置模型 · 仅本地体检可用";
+    /// <summary>
+    /// 标题栏状态胶囊文案。表单合法 ≠ 已连通：本地不做联网探测，因此只如实显示
+    /// “已配置 · 未验证”，首次请求成功/失败后由对话结果体现真实连通性。
+    /// </summary>
+    public string StatusPillText => IsConfigured ? $"已配置 {Model.Trim()} · 未验证" : "未配置模型 · 仅本地体检可用";
 
     public bool HasSettingsStatus => !string.IsNullOrWhiteSpace(SettingsStatus);
 

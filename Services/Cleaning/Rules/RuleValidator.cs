@@ -23,6 +23,11 @@ public static class RuleValidator
     public static List<string> Validate(CleanRule rule, bool allowAbsoluteRoots)
     {
         var errors = new List<string>();
+        if (rule is null)
+        {
+            errors.Add("规则为空（null）");
+            return errors;
+        }
 
         if (string.IsNullOrWhiteSpace(rule.Id) || !IdPattern.IsMatch(rule.Id))
             errors.Add($"Id 非法: '{rule.Id}'（需 1-64 位字母数字及 ._-，且不能以符号开头）");
@@ -39,6 +44,11 @@ public static class RuleValidator
             {
                 var loc = rule.Locations[i];
                 var where = $"Locations[{i}]";
+                if (loc is null)
+                {
+                    errors.Add($"{where}: Location 为 null");
+                    continue;
+                }
                 if (string.IsNullOrWhiteSpace(loc.Root))
                 {
                     errors.Add($"{where}: Root 必填");
@@ -60,6 +70,20 @@ public static class RuleValidator
                     {
                         var gerr = GlobMatcher.ValidatePattern(m);
                         if (gerr is not null) errors.Add($"{where}: {gerr}");
+                        // Match 只能定位 Root 之下的相对目录：禁止盘符/根路径与 . / .. 段，
+                        // 否则 ".." 可逃出 Root 白名单（例如 root=%LOCALAPPDATA%, match=../../..）。
+                        if (m.StartsWith('/') || m.StartsWith('\\') || m.Contains(':'))
+                        {
+                            errors.Add($"{where}: Match 必须是 Root 下的相对路径（不允许根路径或盘符）");
+                        }
+                        foreach (var seg in m.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            if (seg is ".." or ".")
+                            {
+                                errors.Add($"{where}: Match 不允许包含 . 或 .. 路径段（会超出 Root 范围）");
+                                break;
+                            }
+                        }
                     }
                 }
 

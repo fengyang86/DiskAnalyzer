@@ -121,4 +121,49 @@ public class FileDeleterTests : IDisposable
         Assert.Contains(extended, result.FailedPaths);
         Assert.True(File.Exists(file));
     }
+
+    /// <summary>Safe 级清理器（未覆盖 AllowPermanentFallback，旧默认会永久删除兜底）。</summary>
+    private sealed class SafeDefaultCleaner : CleanerBase
+    {
+        public SafeDefaultCleaner(string path)
+        {
+            _items.Add(new CleanItem { Path = path, Size = 1, IsDirectory = false });
+        }
+        public override string Name => "safe 桩";
+        public override string Description => "测试用";
+        public override RiskLevel Risk => RiskLevel.Safe;
+        protected override IEnumerable<string> CollectRoots() => Array.Empty<string>();
+    }
+
+    [Fact]
+    public async Task CleanerBase_SafeTier_RecycleFailure_NeverPermanentlyDeletes()
+    {
+        // 旧实现中 Safe 级回收失败会走永久删除兜底，与确认页“可撤销；失败项跳过”矛盾。
+        // 现在清理器一律只走回收站语义：失败（或用户取消 Windows 的永久删除提示）→ 跳过并写报告。
+        var file = Path.Combine(_dir, "safe-fallback.tmp");
+        File.WriteAllText(file, "x");
+        var extended = @"\\?\" + file;
+
+        var cleaner = new SafeDefaultCleaner(extended);
+        var result = await cleaner.CleanAsync(null, CancellationToken.None);
+
+        Assert.Equal(0, result.ItemsProcessed);
+        Assert.Equal(1, result.ItemsFailed);
+        Assert.Contains(extended, result.FailedPaths);
+        Assert.True(File.Exists(file)); // untouched — never silently permanently deleted
+        Assert.Empty(cleaner.Items);    // stale item snapshot cleared for a retry
+    }
+
+    [Fact]
+    public async Task CleanerBase_AlreadyMissingItem_IsNotCountedAsFreedOrProcessed()
+    {
+        // A file that vanished between scan and clean must not be reported as "freed".
+        var cleaner = new SafeDefaultCleaner(Path.Combine(_dir, "vanished.tmp"));
+        var result = await cleaner.CleanAsync(null, CancellationToken.None);
+
+        Assert.Equal(0, result.BytesFreed);
+        Assert.Equal(0, result.ItemsProcessed);
+        Assert.Equal(0, result.ItemsFailed);
+        Assert.Empty(cleaner.Items);
+    }
 }

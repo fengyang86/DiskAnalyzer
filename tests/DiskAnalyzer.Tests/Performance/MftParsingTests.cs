@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -247,6 +248,8 @@ public class MftParsingTests
         var many = built.Root.Children.Single(c => c.Name == "Many");
 
         Assert.Equal(250, many.FileCount);
+        Assert.Equal(250, many.RecursiveFileCount); // files in subtree, for delete roll-back
+        Assert.Equal(250, built.Root.RecursiveFileCount);
         Assert.Equal(201, many.Children.Count); // 200 largest files + summary
         var files = many.Children.Where(c => !c.Name.StartsWith("…")).ToList();
         Assert.Equal(200, files.Count);
@@ -254,7 +257,11 @@ public class MftParsingTests
         Assert.Equal(51, files[^1].Size);
         var summary = many.Children.Single(c => c.Name.StartsWith("…"));
         Assert.Contains("50", summary.Name);
+        Assert.True(summary.IsSummary);
+        Assert.Equal("已折叠", summary.TypeText);
+        Assert.Contains("汇总", summary.TooltipText);
         Assert.Equal(Enumerable.Range(1, 50).Sum(), summary.Size); // 1275 = sum(1..50)
+        Assert.Equal(250, many.DirectEntryCount); // true direct-entry count, not the 201 visible rows
         Assert.Equal(Enumerable.Range(1, 250).Sum(), many.Size);
         Assert.Equal(Enumerable.Range(1, 250).Sum(), built.TotalBytes);
         Assert.Equal(250, built.FileCount);
@@ -279,6 +286,8 @@ public class MftParsingTests
         Assert.Equal(201, built.Root.Children.Count);
         var summary = built.Root.Children.Single(c => c.Name.StartsWith("…"));
         Assert.Contains("20", summary.Name);
+        Assert.True(summary.IsSummary);
+        Assert.Equal(220, built.Root.DirectEntryCount);
         // The 20 smallest child dirs (d000..d019) fold into the summary.
         var keptDirs = built.Root.Children.Where(c => c.IsDirectory).ToList();
         Assert.Equal(200, keptDirs.Count);
@@ -340,6 +349,50 @@ public class MftParsingTests
         Assert.Equal(6500, all!.TotalBytes);
         Assert.Equal(3, all.DirectoryCount);
         Assert.Equal(4, all.FileCount);
+    }
+
+    [Fact]
+    public void TreeBuilder_EmptyOrUnreachableRecords_ReturnsFalseInsteadOfEmptySuccess()
+    {
+        // No records at all: a zero-byte "success" would hide a broken MFT read.
+        Assert.False(MftTreeBuilder.TryBuild(new List<MftRecordInfo>(), @"C:\", default, null, out var empty));
+        Assert.Null(empty);
+        Assert.False(MftTreeBuilder.TryBuild(new List<MftRecordInfo>(), @"C:\Users", default, "Users", out _));
+
+        // Only orphans (parent not reachable from record 5) → root has no entries → suspicious → fallback.
+        var orphanOnly = new List<MftRecordInfo> { Rec(500, 999, "orphan.bin", size: 10) };
+        Assert.False(MftTreeBuilder.TryBuild(orphanOnly, @"C:\", default, null, out var orphan));
+        Assert.Null(orphan);
+    }
+
+    [Fact]
+    public void TreeBuilder_AppliesDisplayOrder_AndKeepsSummaryLast()
+    {
+        var records = new List<MftRecordInfo> { Rec(100, 5, "Many", isDir: true) };
+        for (var i = 1; i <= 205; i++)
+            records.Add(Rec((uint)(1000 + i), 100, $"f{i:D3}.bin", size: i));
+
+        Comparison<FileSystemNode> byNameDesc = (a, b) => string.Compare(b.Name, a.Name, StringComparison.OrdinalIgnoreCase);
+        Assert.True(MftTreeBuilder.TryBuild(records, @"C:\", default, null, out var built, byNameDesc));
+        var many = built!.Root.Children.Single(c => c.Name == "Many");
+
+        // Top-200 selection is still by size (f006..f205); display order follows the sort option.
+        Assert.Equal(201, many.Children.Count);
+        Assert.True(many.Children[^1].IsSummary);
+        Assert.Equal("f205.bin", many.Children[0].Name);
+        Assert.Equal("f006.bin", many.Children[199].Name);
+    }
+
+    [Fact]
+    public void Record_HugeCorruptAttributeLength_IsRejectedWithoutThrowing()
+    {
+        var rec = MftRecordFactory.Build(110, 5, "corrupt.bin", dataSize: 10, isDirectory: false);
+        var attrOffset = BinaryPrimitives.ReadUInt16LittleEndian(rec.AsSpan(0x14, 2));
+        // Used to wrap (attrOffset + attrLength) negative as int and throw ArgumentOutOfRangeException,
+        // aborting the whole MFT pass for one corrupt record.
+        BinaryPrimitives.WriteUInt32LittleEndian(rec.AsSpan(attrOffset + 4, 4), 0x7FFFFF00u);
+        Assert.False(MftRecordParser.TryParseInUseRecord(rec, 110, out _));
+        Assert.False(MftRecordParser.TryReadUnnamedDataSize(rec, out _));
     }
 
     // ------------------------------------------------------------ helpers

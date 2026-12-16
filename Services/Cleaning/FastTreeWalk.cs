@@ -28,6 +28,19 @@ internal static class FastTreeWalk
         ReturnSpecialDirectories = false,
     };
 
+    /// <summary>
+    /// 递归枚举选项：<b>不</b>忽略不可访问目录。用于需要判定“空目录”的扫描——
+    /// 遇到权限/IO 异常时枚举会中止，调用方据此把本次枚举标记为不完整并跳过空目录
+    /// 判定，避免把“没权限看到内容”的目录误判为空目录而被移入回收站。
+    /// </summary>
+    public static EnumerationOptions StrictOptions { get; } = new()
+    {
+        RecurseSubdirectories = true,
+        IgnoreInaccessible = false,
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        ReturnSpecialDirectories = false,
+    };
+
     /// <summary>只枚举当前层（用于把大目录按一级子目录切分为并行分区）。</summary>
     public static EnumerationOptions OneLevelOptions { get; } = new()
     {

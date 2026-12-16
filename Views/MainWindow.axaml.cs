@@ -47,7 +47,13 @@ public partial class MainWindow : Window
     /// <summary>清理完成后的报告页。</summary>
     private async Task ShowReportAsync(CleanResult result)
     {
-        var dlg = new CleaningReportView(new CleaningReportViewModel(result));
+        // Retry successes inside the report free additional bytes; feed them back to the
+        // cumulative "已释放" counter on the clean page.
+        var reportVm = new CleaningReportViewModel(result, freed =>
+        {
+            if (DataContext is MainWindowViewModel vm) vm.Clean.TotalFreed += freed;
+        });
+        var dlg = new CleaningReportView(reportVm);
         await dlg.ShowDialog(this);
     }
 
@@ -107,6 +113,31 @@ public partial class MainWindow : Window
     {
         if (DataContext is MainWindowViewModel vm)
         {
+            // F5 is context-aware: re-scan the current page's data instead of always
+            // starting a disk scan in the background (which had no visible feedback on
+            // the Clean / Assistant pages).
+            if (e.Key == Key.F5 && e.KeyModifiers == KeyModifiers.None)
+            {
+                if ((vm.IsAnalyzePage || vm.ActivePage == AppPage.Treemap) && vm.ScanCommand.CanExecute(null))
+                {
+                    _ = vm.ScanCommand.ExecuteAsync(null);
+                    e.Handled = true;
+                    return;
+                }
+                if (vm.ActivePage == AppPage.Clean && vm.Clean.ScanCommand.CanExecute(null))
+                {
+                    _ = vm.Clean.ScanCommand.ExecuteAsync(null);
+                    e.Handled = true;
+                    return;
+                }
+                if (vm.ActivePage is AppPage.Analyze or AppPage.Treemap or AppPage.Clean && vm.IsScanning)
+                {
+                    vm.ShowToast("正在扫描中，请稍候或先取消当前扫描");
+                    e.Handled = true;
+                    return;
+                }
+            }
+
             // Ctrl+F focuses the current-directory filter on the analysis page.
             if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
             {

@@ -117,8 +117,11 @@ internal static class MftRecordParser
         {
             var type = BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(attrOffset, 4));
             if (type == AttrEnd) break;
-            var attrLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(attrOffset + 4, 4));
-            if (attrLength < 16 || attrOffset + attrLength > record.Length) break;
+            var attrLengthU = BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(attrOffset + 4, 4));
+            // Compare as unsigned against the remaining record length: casting a huge
+            // corrupt length to int would wrap attrOffset + attrLength negative and pass.
+            if (attrLengthU < 16 || attrLengthU > (uint)(record.Length - attrOffset)) break;
+            var attrLength = (int)attrLengthU;
 
             var nonResident = record[attrOffset + 8];
             var nameLength = record[attrOffset + 9];
@@ -254,8 +257,9 @@ internal static class MftRecordParser
         {
             var type = BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(attrOffset, 4));
             if (type == AttrEnd) break;
-            var attrLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(attrOffset + 4, 4));
-            if (attrLength < 16 || attrOffset + attrLength > record.Length) break;
+            var attrLengthU = BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(attrOffset + 4, 4));
+            if (attrLengthU < 16 || attrLengthU > (uint)(record.Length - attrOffset)) break;
+            var attrLength = (int)attrLengthU;
 
             if (type == AttrData && record[attrOffset + 8] != 0 && record[attrOffset + 9] == 0 && attrLength >= 64)
             {
@@ -285,8 +289,9 @@ internal static class MftRecordParser
         {
             var type = BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(attrOffset, 4));
             if (type == AttrEnd) break;
-            var attrLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(attrOffset + 4, 4));
-            if (attrLength < 16 || attrOffset + attrLength > record.Length) break;
+            var attrLengthU = BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(attrOffset + 4, 4));
+            if (attrLengthU < 16 || attrLengthU > (uint)(record.Length - attrOffset)) break;
+            var attrLength = (int)attrLengthU;
             if (type == AttrData && record[attrOffset + 9] == 0)
             {
                 if (record[attrOffset + 8] == 0 && attrLength >= 24)

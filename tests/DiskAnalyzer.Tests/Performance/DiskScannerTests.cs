@@ -188,5 +188,20 @@ public class DiskScannerTests : IDisposable
         var badCode = await CliCommands.RunAsync(new[] { "--scan", _root, "--engine", "bogus" }, badOut, badErr);
         Assert.Equal(1, badCode);
         Assert.Contains("--engine", badErr.ToString());
+
+        // Trailing/unknown tokens must not be silently ignored (a typo like --engin would
+        // otherwise run with the default engine and look successful).
+        var junkOut = new StringWriter();
+        var junkErr = new StringWriter();
+        var junkCode = await CliCommands.RunAsync(new[] { "--scan", _root, "--json", "--engin", "mft" }, junkOut, junkErr);
+        Assert.Equal(1, junkCode);
+        Assert.Contains("未知参数", junkErr.ToString());
+
+        // Engine names are case-insensitive like the other CLI switches.
+        var upperOut = new StringWriter();
+        var upperErr = new StringWriter();
+        var upperCode = await CliCommands.RunAsync(new[] { "--scan", _root, "--json", "--engine", "DIRECTORY" }, upperOut, upperErr);
+        Assert.Equal(0, upperCode);
+        Assert.Contains("\"engine\": \"directory\"", upperOut.ToString());
     }
 }

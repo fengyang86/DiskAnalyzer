@@ -123,14 +123,22 @@ public static class CliCommands
             {
                 c.Next();
                 var val = c.Next();
-                if (val is not ("auto" or "mft" or "directory"))
+                var lower = (val ?? "").ToLowerInvariant();
+                if (lower is not ("auto" or "mft" or "directory"))
                 {
                     stderr.WriteLine("--engine 只支持 auto / mft / directory");
                     return ExitError;
                 }
-                engine = val;
+                engine = lower;
             }
             else break;
+        }
+        if (c.HasNext)
+        {
+            // Never silently ignore trailing/unknown tokens (e.g. misspelled --engine would
+            // otherwise fall back to auto and confuse the result).
+            stderr.WriteLine($"未知参数：{c.PeekNext()}（--scan 用法：--scan <path> [--top N] [--json] [--engine auto|mft|directory]）");
+            return ExitError;
         }
 
         var (result, error) = await DiskOperations.AnalyzeDiskAsync(path, top, CancellationToken.None, engine);

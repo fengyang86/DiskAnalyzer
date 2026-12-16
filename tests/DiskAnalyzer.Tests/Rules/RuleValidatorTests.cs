@@ -26,6 +26,27 @@ public class RuleValidatorTests
     }
 
     [Theory]
+    [InlineData("../../..")]
+    [InlineData("Some/../../..")]
+    public void Match_WithParentTraversalSegment_IsRejected(string match)
+    {
+        // Without this, root=%LOCALAPPDATA% + match=../../.. escapes the Root whitelist to C:\.
+        var rule = ValidRule();
+        rule.Locations[0] = new LocationRule { Root = "%LOCALAPPDATA%", Match = match };
+        var errors = RuleValidator.Validate(rule, allowAbsoluteRoots: false);
+        Assert.Contains(errors, e => e.Contains(".."));
+    }
+
+    [Fact]
+    public void Locations_WithNullEntry_ReportsErrorInsteadOfThrowing()
+    {
+        var rule = ValidRule();
+        rule.Locations.Add(null!);
+        var errors = RuleValidator.Validate(rule, allowAbsoluteRoots: false);
+        Assert.Contains(errors, e => e.Contains("null"));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("-bad")]

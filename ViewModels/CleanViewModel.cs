@@ -65,6 +65,8 @@ public partial class CleanViewModel : ObservableObject
 
     // ── 选中汇总 ─────────────────────────────────────────────
     [ObservableProperty] private int _selectedCount;
+    /// <summary>勾选行中真正有可清理内容（含 0 字节空目录命中）的行数。</summary>
+    [ObservableProperty] private int _selectedFindingCount;
     [ObservableProperty] private long _selectedReclaimable;
 
     // Re-evaluate command availability whenever the busy flags flip.
@@ -76,6 +78,7 @@ public partial class CleanViewModel : ObservableObject
         OnPropertyChanged(nameof(ScanButtonText));
         OnPropertyChanged(nameof(ShowAllCleanHint));
         OnPropertyChanged(nameof(ReclaimableHintText));
+        OnPropertyChanged(nameof(CanModifySelection));
     }
     partial void OnIsCleaningChanged(bool value)
     {
@@ -83,6 +86,7 @@ public partial class CleanViewModel : ObservableObject
         CleanCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(OrIsScanningCleaning));
         OnPropertyChanged(nameof(ShowAllCleanHint));
+        OnPropertyChanged(nameof(CanModifySelection));
     }
 
     partial void OnTotalReclaimableChanged(long value)
@@ -134,6 +138,12 @@ public partial class CleanViewModel : ObservableObject
     partial void OnSelectedCountChanged(int value)
     {
         OnPropertyChanged(nameof(SelectedCountText));
+        OnPropertyChanged(nameof(CleanSelectedText));
+        OnPropertyChanged(nameof(SelectedHintText));
+        CleanCommand.NotifyCanExecuteChanged();
+    }
+    partial void OnSelectedFindingCountChanged(int value)
+    {
         OnPropertyChanged(nameof(CleanSelectedText));
         OnPropertyChanged(nameof(SelectedHintText));
         CleanCommand.NotifyCanExecuteChanged();
@@ -205,14 +215,34 @@ public partial class CleanViewModel : ObservableObject
 
     public string SelectedCountText => $"{SelectedCount} 项";
     public string SelectedReclaimableText => SelectedReclaimable > 0 ? SizeFormatter.Format(SelectedReclaimable) : "—";
-    public string SelectedHintText => SelectedCount == 0
-        ? "勾选卡片加入清理"
-        : SelectedReclaimable > 0
-            ? $"预计释放 {SizeFormatter.Format(SelectedReclaimable)}"
-            : HasScanned
-                ? "所选暂无可释放空间"
-                : "先扫描再勾选";
-    public string CleanSelectedText => $"清理选中 · {SelectedCount} 项";
+    /// <summary>已勾选但被当前筛选条件隐藏的行数（全选类操作只作用于可见行，隐藏的已选项仍会被清理）。</summary>
+    public int HiddenSelectedCount
+    {
+        get
+        {
+            if (Rows.Count == 0) return 0;
+            var visible = new HashSet<CleanerRow>();
+            foreach (var g in VisibleGroups)
+                foreach (var r in g.Rows) visible.Add(r);
+            return Rows.Count(r => r.IsChecked && !visible.Contains(r));
+        }
+    }
+
+    public string SelectedHintText
+    {
+        get
+        {
+            if (SelectedCount == 0) return "勾选卡片加入清理";
+            var hidden = HiddenSelectedCount;
+            var suffix = hidden > 0 ? $"（含 {hidden} 项被筛选隐藏）" : "";
+            if (SelectedFindingCount == 0)
+                return (HasScanned ? "所选暂无可清理项" : "先扫描再勾选") + suffix;
+            if (SelectedReclaimable > 0)
+                return $"预计释放 {SizeFormatter.Format(SelectedReclaimable)}{suffix}";
+            return $"所选为 0 字节空目录/文件，预计释放 0 B{suffix}";
+        }
+    }
+    public string CleanSelectedText => $"清理选中 · {SelectedFindingCount} 项";
 
     /// <summary>规则库统计卡：34 项 · 7 分类 / 32 条规则 + 2 个系统清理器。</summary>
     public string LibrarySummaryText => $"{Rows.Count} 项 · {Groups.Count} 分类";
@@ -222,7 +252,11 @@ public partial class CleanViewModel : ObservableObject
 
     /// <summary>扫描完成且总量为 0、且没有受限规则时显示"很干净"提示。</summary>
     public bool ShowAllCleanHint => HasScanned && !IsScanning && !IsCleaning
-        && TotalReclaimable == 0 && !HasScanErrors;
+        && TotalReclaimable == 0 && !HasScanErrors
+        && !Rows.Any(r => r.HasFindings); // 只有空目录/0 字节命中时不算“很干净”
+
+    /// <summary>扫描/清理期间禁止批量修改勾选（避免取消后留下误导性的选中态）。</summary>
+    public bool CanModifySelection => !IsScanning && !IsCleaning;
 
     // ── 派生状态：筛选 ───────────────────────────────────────
     public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
@@ -281,7 +315,8 @@ public partial class CleanViewModel : ObservableObject
 
     private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CleanerRow.IsChecked) || e.PropertyName == nameof(CleanerRow.Reclaimable))
+        if (e.PropertyName == nameof(CleanerRow.IsChecked) || e.PropertyName == nameof(CleanerRow.Reclaimable)
+            || e.PropertyName == nameof(CleanerRow.HasFindings))
             UpdateSelectionSummary();
     }
 
@@ -352,6 +387,8 @@ public partial class CleanViewModel : ObservableObject
         OnPropertyChanged(nameof(ResultCountText));
         OnPropertyChanged(nameof(IsFilterEmpty));
         OnPropertyChanged(nameof(HasActiveFilters));
+        // Filtering changes which rows are visible → the "hidden selected" hint must refresh.
+        UpdateSelectionSummary();
     }
 
     private bool PassesFilter(CleanerRow row, string query)
@@ -384,7 +421,10 @@ public partial class CleanViewModel : ObservableObject
     {
         var checkedRows = Rows.Where(r => r.IsChecked).ToList();
         SelectedCount = checkedRows.Count;
+        SelectedFindingCount = checkedRows.Count(r => r.HasFindings);
         SelectedReclaimable = checkedRows.Sum(r => r.Reclaimable);
+        OnPropertyChanged(nameof(HiddenSelectedCount));
+        OnPropertyChanged(nameof(SelectedHintText));
     }
 
     // ── 扫描 / 清理 ─────────────────────────────────────────
@@ -401,8 +441,18 @@ public partial class CleanViewModel : ObservableObject
         _cts = cts;
 
         IsScanning = true;
+        // Clear previous results up front: cleaners clear/replace their item lists while
+        // scanning, so keeping old sizes visible during a cancelled/failed rescan would let
+        // the user "clean" rows whose measured contents no longer match.
+        foreach (var row in Rows) row.ResetScanResult();
         _lastScanErrors = Array.Empty<ScanErrorInfo>();
         NotifyScanErrors();
+        TotalReclaimable = 0;
+        HasScanned = false;
+        RefreshGroupStats();
+        RefreshCategoryRail();
+        RebuildVisibleGroups();
+        UpdateSelectionSummary();
         ProgressMaximum = Math.Max(1, Rows.Count);
         ProgressValue = 0;
         StatusText = Rows.Count > 0
@@ -479,7 +529,7 @@ public partial class CleanViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanClean))]
     private async Task CleanAsync()
     {
-        var selected = Rows.Where(r => r.IsChecked && r.Reclaimable > 0).Select(r => r.Cleaner).ToList();
+        var selected = Rows.Where(r => r.IsChecked && r.HasFindings).Select(r => r.Cleaner).ToList();
         if (selected.Count == 0)
         {
             StatusText = "没有选中的可清理项目：请先点击「扫描垃圾」测量大小，再勾选要清理的项。";
@@ -545,7 +595,7 @@ public partial class CleanViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            StatusText = "清理已取消。可点击「扫描垃圾」刷新剩余可清理项。";
+            StatusText = "清理已取消：已处理的项目已移除，部分释放空间未计入统计；可点击「扫描垃圾」刷新剩余项。";
         }
         catch (Exception ex)
         {
@@ -567,7 +617,7 @@ public partial class CleanViewModel : ObservableObject
     private bool CanScanOrClean() => !IsScanning && !IsCleaning;
 
     private bool CanClean() => !IsScanning && !IsCleaning
-        && HasScanned && SelectedCount > 0 && SelectedReclaimable > 0;
+        && HasScanned && SelectedFindingCount > 0;
 
     [RelayCommand]
     private void Cancel()
@@ -648,30 +698,38 @@ public partial class CleanViewModel : ObservableObject
     /// <summary>Check or uncheck all rows whose risk is at most the given level.</summary>
     public void SetCheckByRisk(RiskLevel maxRisk, bool value)
     {
-        foreach (var row in Rows)
+        foreach (var row in VisibleRows())
             if (row.Cleaner.Risk <= maxRisk) row.IsChecked = value;
     }
 
-    /// <summary>全部勾选（含 Dangerous，清理前需二次确认）。</summary>
+    /// <summary>当前筛选结果内可见的行（勾选类命令只作用于可见行；隐藏行的已选状态保留）。</summary>
+    private List<CleanerRow> VisibleRows()
+    {
+        var result = new List<CleanerRow>();
+        foreach (var g in VisibleGroups) result.AddRange(g.Rows);
+        return result;
+    }
+
+    /// <summary>勾选当前可见的全部行（含 Dangerous，清理前需二次确认）。</summary>
     [RelayCommand]
     private void CheckAll()
     {
-        foreach (var row in Rows) row.IsChecked = true;
+        foreach (var row in VisibleRows()) row.IsChecked = true;
     }
 
-    /// <summary>仅勾选安全（Safe）类目；取消 Caution/Dangerous。</summary>
+    /// <summary>当前可见行中仅勾选安全（Safe）类目；取消 Caution/Dangerous。</summary>
     [RelayCommand]
     private void CheckSafeOnly()
     {
-        foreach (var row in Rows)
+        foreach (var row in VisibleRows())
             row.IsChecked = row.Cleaner.Risk == RiskLevel.Safe;
     }
 
-    /// <summary>全部取消勾选。</summary>
+    /// <summary>取消勾选当前可见的行（隐藏行的已选状态保留）。</summary>
     [RelayCommand]
     private void UncheckAll()
     {
-        foreach (var row in Rows) row.IsChecked = false;
+        foreach (var row in VisibleRows()) row.IsChecked = false;
     }
 }
 
@@ -703,6 +761,13 @@ public sealed partial class CleanerRow : ObservableObject
     }
     public string ReclaimableText => Reclaimable > 0 ? SizeFormatter.Format(Reclaimable) : "—";
     public bool HasReclaimable => Reclaimable > 0;
+
+    /// <summary>
+    /// True when this row has something to clean after a successful scan: either
+    /// reclaimable bytes or zero-byte findings (empty directories / zero-byte files).
+    /// Zero-byte findings are legitimate cleanup targets (e.g. 卸载残留空目录).
+    /// </summary>
+    public bool HasFindings => HasScanData && !HasScanError && (Reclaimable > 0 || Cleaner.Items.Count > 0);
 
     public string RiskGlyph => Risk switch
     {
@@ -877,6 +942,7 @@ public sealed partial class CleanerRow : ObservableObject
     internal void RefreshScanDetails()
     {
         OnPropertyChanged(nameof(HasScanData));
+        OnPropertyChanged(nameof(HasFindings));
         OnPropertyChanged(nameof(TopItems));
         OnPropertyChanged(nameof(HasTopItems));
         OnPropertyChanged(nameof(HiddenItemCount));

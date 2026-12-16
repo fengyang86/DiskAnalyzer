@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DiskAnalyzer.Models.Cleaning;
@@ -45,6 +46,7 @@ public partial class CleaningReportViewModel : ObservableObject
     private readonly List<FailedItem> _failed = new();
     private readonly List<FailureGroup> _groups = new();
     private readonly string _completedAtText = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+    private readonly Action<long>? _onFreed;
 
     public long BytesFreed { get; private set; }
     public string FreedText => SizeFormatter.Format(BytesFreed);
@@ -74,8 +76,9 @@ public partial class CleaningReportViewModel : ObservableObject
     partial void OnRetryStatusChanged(string value)
         => OnPropertyChanged(nameof(HasRetryStatus));
 
-    public CleaningReportViewModel(CleanResult result)
+    public CleaningReportViewModel(CleanResult result, Action<long>? onFreed = null)
     {
+        _onFreed = onFreed;
         BytesFreed = result.BytesFreed;
         Processed = result.ItemsProcessed;
         foreach (var p in result.FailedPaths.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -132,13 +135,11 @@ public partial class CleaningReportViewModel : ObservableObject
         var ok = 0;
         var fail = 0;
         var needElevation = 0;
+        var missing = 0;
+        var retryProcessed = 0;
+        long retryFreed = 0;
         foreach (var item in _failed)
         {
-            if (item.Category == FailureGroup.MissingCategory)
-            {
-                remaining.Add(item);
-                continue;
-            }
             // 回收站清理失败上报的是驱动器根：重试绝不对驱动器根调用删除，
             // 保留提示，引导用户走"以管理员重启"。
             if (IsDriveRoot(item.Path))
@@ -147,10 +148,43 @@ public partial class CleaningReportViewModel : ObservableObject
                 needElevation++;
                 continue;
             }
-            // 重试仍优先回收站；失败则保留（不做永久删除兜底）。
+            // 每次重试都重新判断是否还存在：已不存在的项无需处理，直接从失败列表移除
+            // （之前“已不存在”的项会永远留在列表里，重试按钮空转）。
             var isDir = Directory.Exists(item.Path);
-            if (FileDeleter.TryDelete(item.Path, isDir, sendToRecycleBin: true)) ok++;
-            else { remaining.Add(item); fail++; }
+            var exists = isDir || File.Exists(item.Path);
+            if (!exists)
+            {
+                missing++;
+                continue;
+            }
+            long size = 0;
+            try
+            {
+                size = isDir
+                    ? FastTreeWalk.SumFileBytes(item.Path, CancellationToken.None)
+                    : new FileInfo(item.Path).Length;
+            }
+            catch { }
+            // 重试仍只走回收站（可撤销；无法回收时由 Windows 弹窗确认，用户同意才会永久删除）。
+            if (FileDeleter.TryDelete(item.Path, isDir, sendToRecycleBin: true))
+            {
+                ok++;
+                retryProcessed++;
+                retryFreed += size;
+            }
+            else
+            {
+                remaining.Add(item);
+                fail++;
+            }
+        }
+        if (ok > 0)
+        {
+            // 重试成功也是真实释放：更新统计卡片并回传主界面累计释放字节。
+            BytesFreed += retryFreed;
+            Processed += retryProcessed;
+            _onFreed?.Invoke(retryFreed);
+            OnPropertyChanged(nameof(FreedText));
         }
         _failed.Clear();
         _failed.AddRange(remaining);
@@ -162,10 +196,14 @@ public partial class CleaningReportViewModel : ObservableObject
         OnPropertyChanged(nameof(FailedCountText));
         OnPropertyChanged(nameof(HeaderSubtitle));
 
+        var freedText = ok > 0 ? $"，释放 {SizeFormatter.Format(retryFreed)}" : "";
+        var missingText = missing > 0 ? $"，{missing} 项已不存在（已从列表移除）" : "";
         var status = ok > 0
-            ? $"重试成功 {ok} 项" + (fail > 0 ? $"，仍有 {fail} 项失败（可能仍被占用）" : "")
+            ? $"重试成功 {ok} 项{freedText}" + (fail > 0 ? $"，仍有 {fail} 项失败（可能仍被占用）" : "") + missingText
             : fail > 0
-                ? $"重试未成功，{fail} 项仍失败（可能仍被占用）"
+                ? $"重试未成功，{fail} 项仍失败（可能仍被占用）" + missingText
+                : missing > 0 && needElevation == 0
+                    ? $"剩余 {missing} 项已不存在（通常无需处理），已从失败列表移除。"
                 : needElevation > 0
                     ? "剩余失败项需以管理员身份重启后重试。"
                     : "没有可重试的项。";

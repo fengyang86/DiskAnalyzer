@@ -153,7 +153,8 @@ public static class MftDiskScanner
     /// directory scanner.
     /// </summary>
     public static async Task<(MftScanResult? Result, string? Reason)> TryScanAsync(
-        string path, IProgress<MftProgress>? progress, CancellationToken token)
+        string path, IProgress<MftProgress>? progress, CancellationToken token,
+        Comparison<FileSystemNode>? displayOrder = null)
     {
         if (!OperatingSystem.IsWindows()) return (null, "仅 Windows 支持 MFT 快速扫描");
         if (!TryResolveLocalPath(path, out var volumeRoot, out var normalizedPath, out var relativePath))
@@ -164,7 +165,7 @@ public static class MftDiskScanner
         {
             try
             {
-                return (ScanCore(volumeRoot, normalizedPath, relativePath, progress, token), null);
+                return (ScanCore(volumeRoot, normalizedPath, relativePath, progress, token, displayOrder), null);
             }
             catch (OperationCanceledException)
             {
@@ -181,7 +182,7 @@ public static class MftDiskScanner
         }, token).ConfigureAwait(false);
     }
 
-    private static MftScanResult ScanCore(string volumeRoot, string rootPath, string? relativePath, IProgress<MftProgress>? progress, CancellationToken token)
+    private static MftScanResult ScanCore(string volumeRoot, string rootPath, string? relativePath, IProgress<MftProgress>? progress, CancellationToken token, Comparison<FileSystemNode>? displayOrder)
     {
         var swTotal = Stopwatch.StartNew();
         progress?.Report(new MftProgress(MftPhase.Opening, 0, 0));
@@ -230,6 +231,11 @@ public static class MftDiskScanner
         if (totalRecords <= 0) throw new IOException("MFT 数据流为空");
         long runCapacityBytes = 0;
         foreach (var r in runs) runCapacityBytes += r.ClusterCount * cluster;
+        // 若 runlist 覆盖的容量小于 $MFT 的逻辑长度，说明记录 0 的 runlist 被截断/损坏：
+        // 继续读取会得到一棵“成功但缺少尾部记录”的树（丢掉所有孤儿文件），因此直接失败
+        // 让调用方回退到目录枚举，而不是悄悄返回不完整结果。
+        if (runCapacityBytes < totalBytes)
+            throw new IOException($"MFT 数据流不完整：runlist 仅覆盖 {runCapacityBytes:N0} 字节，数据流长度为 {totalBytes:N0} 字节");
         var swRead = Stopwatch.StartNew();
 
         var records = new List<MftRecordInfo>((int)Math.Min(totalRecords, 2_000_000));
@@ -255,9 +261,8 @@ public static class MftDiskScanner
 
             if (run.IsSparse)
             {
-                // $MFT should never be sparse; treat skipped bytes as zeroed records.
-                recordNumber += take / recordSize;
-                continue;
+                // $MFT 不应包含稀疏区段；遇到即视为异常，回退目录枚举而不是假装读到零记录。
+                throw new IOException("MFT 数据流包含稀疏区段，无法安全读取");
             }
 
             var volumeOffset = run.StartLcn * cluster;
@@ -291,11 +296,13 @@ public static class MftDiskScanner
             }
         }
 
+        if (recordNumber < totalRecords)
+            throw new IOException($"MFT 读取不完整：仅读取 {recordNumber:N0} / {totalRecords:N0} 条记录");
         token.ThrowIfCancellationRequested();
         swRead.Stop();
         var attrListPatched = 0;
         if (pendingAttrLists.Count > 0)
-            attrListPatched = ResolveAttributeListFiles(handle, runs, cluster, recordSize, sectorSize, records, pendingAttrLists);
+            attrListPatched = ResolveAttributeListFiles(handle, runs, cluster, recordSize, sectorSize, records, pendingAttrLists, token);
         DebugLog($"volume: recordSize={recordSize} sectorSize={sectorSize} cluster={cluster} mftStartLcn={vd.MftStartLcn} dataSize={mftDataSize} validLen={vd.MftValidDataLength} reportedTotal={totalBytes}");
         DebugLog($"runs={runs.Count} runCapacityBytes={runCapacityBytes} totalRecords={totalRecords} recordsScanned={recordNumber} parsedInUse={records.Count} attrListFiles={pendingAttrLists.Count} attrListPatched={attrListPatched} readMs={swRead.ElapsedMilliseconds}");
         progress?.Report(new MftProgress(MftPhase.BuildingTree, totalReport, totalReport));
@@ -304,7 +311,7 @@ public static class MftDiskScanner
         try { rootLastModified = Directory.GetLastWriteTime(rootPath); } catch { }
 
         var swBuild = Stopwatch.StartNew();
-        if (!MftTreeBuilder.TryBuild(records, rootPath, rootLastModified, relativePath, out var built) || built is null)
+        if (!MftTreeBuilder.TryBuild(records, rootPath, rootLastModified, relativePath, out var built, displayOrder) || built is null)
             throw new IOException("在 MFT 中找不到目标目录（可能是重解析点或受保护目录）");
         swBuild.Stop();
         DebugLog($"build: totalBytes={built.TotalBytes} files={built.FileCount} dirs={built.DirectoryCount} rootChildren={built.Root.Children.Count} rootDirectFiles={built.Root.FileCount} buildMs={swBuild.ElapsedMilliseconds} totalMs={swTotal.ElapsedMilliseconds}");
@@ -417,13 +424,13 @@ public static class MftDiskScanner
     /// </summary>
     private static int ResolveAttributeListFiles(
         SafeFileHandle handle, List<MftDataRun> mftRuns, long cluster, int recordSize, int sectorSize,
-        List<MftRecordInfo> records, List<PendingAttrList> pending)
+        List<MftRecordInfo> records, List<PendingAttrList> pending, CancellationToken token)
     {
         var patched = 0;
         // These are scattered random reads (attribute list + extension record per
         // file); running them in parallel over the overlapped volume handle cuts the
         // resolution phase from ~10s to ~1-2s on SSD.
-        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8) };
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8), CancellationToken = token };
         Parallel.For(0, pending.Count, options, () => new byte[recordSize], (i, _, extBuffer) =>
         {
             var item = pending[i];

@@ -13,7 +13,7 @@ public class ReportFailureGroupTests
     [Fact]
     public void RetryFailed_ReplacesFailureGroupsInstance_SoBindingsRefresh()
     {
-        // Paths that do not exist: retry keeps them without touching disk.
+        // Paths that no longer exist: retry drops them from the failure list (nothing to retry).
         var missing = @"Z:\definitely-missing-fixture\" + System.Guid.NewGuid().ToString("N");
         var vm = new CleaningReportViewModel(Result(missing));
 
@@ -22,9 +22,9 @@ public class ReportFailureGroupTests
         var after = vm.FailureGroups;
 
         Assert.NotSame(before, after);
-        Assert.Single(after);
-        Assert.Single(after[0].Paths);
-        Assert.Contains("没有可重试的项", vm.RetryStatus);
+        Assert.Empty(after);
+        Assert.False(vm.HasFailures);
+        Assert.Contains("已不存在", vm.RetryStatus);
     }
 
     [Fact]
@@ -35,11 +35,12 @@ public class ReportFailureGroupTests
 
         vm.RetryFailedCommand.Execute(null);
 
-        // The drive root must survive and stay in the report for an elevated retry.
+        // The drive root must survive and stay in the report for an elevated retry;
+        // the missing path needs no action and is dropped from the failure list.
         Assert.True(System.IO.Directory.Exists(@"C:\"));
         var allPaths = vm.FailureGroups.SelectMany(g => g.Paths).ToList();
         Assert.Contains(@"C:\", allPaths);
-        Assert.Contains(missing, allPaths);
+        Assert.DoesNotContain(missing, allPaths);
         Assert.Contains("管理员", vm.RetryStatus);
     }
 

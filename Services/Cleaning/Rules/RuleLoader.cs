@@ -45,7 +45,9 @@ public static class RuleLoader
                 errors.Add($"内置规则 {name}: {err}");
                 continue;
             }
-            var verrs = RuleValidator.Validate(rule!, allowAbsoluteRoots: false);
+            List<string> verrs;
+            try { verrs = RuleValidator.Validate(rule!, allowAbsoluteRoots: false); }
+            catch (Exception ex) { errors.Add($"内置规则 {name}: 校验异常 {ex.Message}"); continue; }
             if (verrs.Count > 0)
             {
                 errors.Add($"内置规则 {name} 校验失败: {string.Join("; ", verrs)}");
@@ -57,16 +59,29 @@ public static class RuleLoader
         var dir = userRulesDir ?? DefaultUserRulesDir;
         if (Directory.Exists(dir))
         {
+            List<string> signedFiles;
+            List<string> userFiles;
+            try
+            {
+                signedFiles = Directory.EnumerateFiles(dir, "*.signed.json")
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+                userFiles = Directory.EnumerateFiles(dir, "*.json")
+                    .Where(f => !f.EndsWith(".signed.json", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"规则目录 {dir}: 枚举失败 {ex.Message}");
+                signedFiles = new List<string>();
+                userFiles = new List<string>();
+            }
             // 2) 远程签名规则集（*.signed.json）：验签 + 白名单根 + 风险不升级，失败即拒绝。
             var pub = remotePublicKey ?? EmbeddedRuleSetKey.PublicKey;
-            foreach (var file in Directory.EnumerateFiles(dir, "*.signed.json")
-                         .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            foreach (var file in signedFiles)
                 LoadRemoteRuleset(file, byId, errors, pub);
 
             // 3) 用户规则（最高优先级，同 Id 覆盖内置/远程；排除 *.signed.json）。
-            foreach (var file in Directory.EnumerateFiles(dir, "*.json")
-                         .Where(f => !f.EndsWith(".signed.json", StringComparison.OrdinalIgnoreCase))
-                         .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            foreach (var file in userFiles)
             {
                 string json;
                 try { json = File.ReadAllText(file); }
@@ -80,7 +95,13 @@ public static class RuleLoader
                     errors.Add($"用户规则 {file}: {err}");
                     continue;
                 }
-                var verrs = RuleValidator.Validate(rule!, allowAbsoluteRoots: true);
+                List<string> verrs;
+                try { verrs = RuleValidator.Validate(rule!, allowAbsoluteRoots: true); }
+                catch (Exception ex)
+                {
+                    errors.Add($"用户规则 {file}: 校验异常 {ex.Message}");
+                    continue;
+                }
                 if (verrs.Count > 0)
                 {
                     errors.Add($"用户规则 {file} 校验失败: {string.Join("; ", verrs)}");
@@ -129,10 +150,21 @@ public static class RuleLoader
 
         foreach (var rule in rs.Rules)
         {
-            var verrs = RuleValidator.Validate(rule!, allowAbsoluteRoots: false);
+            if (rule is null)
+            {
+                errors.Add($"远程规则集 {file}: 含空规则项，已跳过");
+                continue;
+            }
+            List<string> verrs;
+            try { verrs = RuleValidator.Validate(rule, allowAbsoluteRoots: false); }
+            catch (Exception ex)
+            {
+                errors.Add($"远程规则 {rule.Id}: 校验异常 {ex.Message}");
+                continue;
+            }
             if (verrs.Count > 0)
             {
-                errors.Add($"远程规则 {rule!.Id} 校验失败: {string.Join("; ", verrs)}");
+                errors.Add($"远程规则 {rule.Id} 校验失败: {string.Join("; ", verrs)}");
                 continue;
             }
             // 风险不升级：远程规则风险等级不得高于内置同名规则。
@@ -171,7 +203,7 @@ public static class RuleLoader
             if (rule is null) { error = "JSON 为空或结构不匹配"; return false; }
             return true;
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
         {
             error = ex.Message;
             return false;

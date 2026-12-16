@@ -98,13 +98,13 @@ public partial class MainWindowViewModel : ViewModelBase
             ShowToast("仅支持分析文件夹路径");
             return;
         }
-        ActivePage = AppPage.Analyze;
-        SelectedPath = path;
         if (!CanScan())
         {
             ShowToast("正在扫描中，请稍候或先取消当前扫描");
             return;
         }
+        ActivePage = AppPage.Analyze;
+        SelectedPath = path;
         await ScanAsync();
     }
 
@@ -309,7 +309,9 @@ public partial class MainWindowViewModel : ViewModelBase
     public string CurrentName => CurrentNode?.Name ?? "";
     public string CurrentPathText => CurrentNode?.FullPath ?? "";
     public string CurrentSizeText => CurrentNode is null ? "" : SizeFormatter.Format(CurrentNode.Size);
-    public string CurrentCountText => CurrentNode is null ? "" : $"{CurrentNode.Children.Count:N0} 项";
+    public string CurrentCountText => CurrentNode is null
+        ? ""
+        : $"{(CurrentNode.DirectEntryCount > 0 ? CurrentNode.DirectEntryCount : CurrentNode.Children.Count):N0} 项";
     public bool IsCurrentEmpty => CurrentNode is null || CurrentNode.Children.Count == 0;
 
     partial void OnCurrentNodeChanged(FileSystemNode? value)
@@ -319,6 +321,8 @@ public partial class MainWindowViewModel : ViewModelBase
         ApplyFilter(FilterText);
         GoUpCommand.NotifyCanExecuteChanged();
         GoRootCommand.NotifyCanExecuteChanged();
+        // AI 上下文与本地体检跟随“实际正在查看的目录”：扫描完成后是分析根，逐层进入子目录时同步更新。
+        Assistant.CurrentPath = value?.FullPath ?? SelectedPath ?? "";
     }
 
     private void RebuildBreadcrumbs()
@@ -374,15 +378,24 @@ public partial class MainWindowViewModel : ViewModelBase
         if (CurrentNode is null) return;
         var t = term.Trim();
         var matches = 0;
+        var hasSummary = false;
         foreach (var c in CurrentNode.Children)
         {
+            if (c.IsSummary) hasSummary = true;
             var hit = t.Length == 0 || c.Name.Contains(t, StringComparison.OrdinalIgnoreCase);
             c.IsFilterMatch = hit;
             if (hit && t.Length > 0) matches++;
         }
-        FilterSummary = t.Length == 0
-            ? ""
-            : (matches > 0 ? $"匹配 {matches:N0} 项" : "没有匹配的项目");
+        if (t.Length == 0)
+            FilterSummary = "";
+        else if (matches > 0)
+            FilterSummary = $"匹配 {matches:N0} 项";
+        else if (hasSummary)
+            // Folded entries (beyond the largest 200) were never materialised as rows,
+            // so filtering can't see them — say so instead of claiming "no matches".
+            FilterSummary = "当前显示的条目中无匹配（已折叠的其余条目未参与搜索）";
+        else
+            FilterSummary = "没有匹配的项目";
     }
 
     // -------------------------------------------------------------- drives
@@ -401,6 +414,13 @@ public partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>Compact drive chips in the analysis header (click = scan that drive).</summary>
     public ObservableCollection<DriveOption> DriveOptions { get; } = new();
+
+    // Incremented at the start of every scan; late progress callbacks from an older
+    // (cancelled / superseded) scan are ignored so they can't overwrite the new status.
+    private int _scanGeneration;
+    // Sort option captured when the current scan started; used to tell ApplyMftResult
+    // that the MFT builder already produced children in that display order.
+    private SortOption? _pendingMftSort;
 
     // The disk-cleaning module has its own ViewModel.
     public CleanViewModel Clean { get; } = new();
@@ -459,22 +479,27 @@ public partial class MainWindowViewModel : ViewModelBase
     /// <summary>Quick-start: set the path (and switch to the analysis page) then scan the drive.</summary>
     private async void AnalyzeDrive(string root)
     {
-        ActivePage = AppPage.Analyze;
-        SelectedPath = root;
         if (!CanScan())
         {
             ShowToast("正在扫描中，请稍候或先取消当前扫描");
             return;
         }
+        ActivePage = AppPage.Analyze;
+        SelectedPath = root;
         await ScanAsync();
     }
 
     [RelayCommand]
     private async Task BrowseAsync()
     {
+        if (!CanScan())
+        {
+            ShowToast("正在扫描中，请稍候或先取消当前扫描");
+            return;
+        }
         if (FolderPickerAsync is null) return;
         var picked = await FolderPickerAsync();
-        if (!string.IsNullOrEmpty(picked)) SelectedPath = picked;
+        if (!string.IsNullOrEmpty(picked) && CanScan()) SelectedPath = picked;
     }
 
     [RelayCommand(CanExecute = nameof(CanScan))]
@@ -485,15 +510,19 @@ public partial class MainWindowViewModel : ViewModelBase
             StatusText = "路径无效，请选择一个有效的目录";
             return;
         }
+        // Capture the target once: the scan must stay tied to this path even if the
+        // editable fields are somehow changed while it runs (they are disabled during scanning).
+        var scanPath = SelectedPath;
 
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
+        var scanId = ++_scanGeneration;
         IsScanning = true;
         ScanCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         _scanStart = DateTime.Now;
-        StatusText = $"正在扫描 {SelectedPath} …";
+        StatusText = $"正在扫描 {scanPath} …";
         ProgressText = "";
         ScanPercent = 0;
         StatsText = "";
@@ -515,7 +544,7 @@ public partial class MainWindowViewModel : ViewModelBase
         CurrentNode = null;
         TreemapRoot = null;
 
-        _estimatedTotal = EstimateUsedSpace(SelectedPath);
+        _estimatedTotal = EstimateUsedSpace(scanPath);
         IsPercentKnown = _estimatedTotal > 0;
 
         try
@@ -524,11 +553,11 @@ public partial class MainWindowViewModel : ViewModelBase
             // any local directory (the subtree is extracted from the volume's MFT).
             var preference = EnginePreference;
             string? mftFallbackReason = null;
-            if (MftDiskScanner.ShouldUseMft(SelectedPath, preference, IsMftAccelerationReady, out _))
+            if (MftDiskScanner.ShouldUseMft(scanPath, preference, IsMftAccelerationReady, out _))
             {
                 var mftProgress = new Progress<MftProgress>(p =>
                 {
-                    if (!IsScanning) return;
+                    if (!IsScanning || scanId != _scanGeneration) return;
                     switch (p.Phase)
                     {
                         case MftPhase.Opening:
@@ -549,7 +578,13 @@ public partial class MainWindowViewModel : ViewModelBase
                     }
                 });
 
-                var (mft, reason) = await MftDiskScanner.TryScanAsync(SelectedPath, mftProgress, token);
+                var sortAtStart = SelectedSort;
+                _pendingMftSort = sortAtStart;
+                Comparison<FileSystemNode>? displayOrder =
+                    sortAtStart.Key == SortKey.Size && !sortAtStart.Ascending
+                        ? null
+                        : BuildComparison(sortAtStart.Key, sortAtStart.Ascending);
+                var (mft, reason) = await MftDiskScanner.TryScanAsync(scanPath, mftProgress, token, displayOrder);
                 if (mft is not null)
                 {
                     ApplyMftResult(mft, sw.Elapsed);
@@ -557,7 +592,7 @@ public partial class MainWindowViewModel : ViewModelBase
                 }
                 // Fall through to the directory scanner (non-NTFS volume / parse failure / etc.).
                 mftFallbackReason = reason;
-                StatusText = $"正在扫描 {SelectedPath} …";
+                StatusText = $"正在扫描 {scanPath} …";
                 ScanPercent = 0;
                 ProgressText = "";
             }
@@ -569,7 +604,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
             // ---- Fallback: parallel directory enumeration with live tree updates.
             _scanner = new DiskScanner();
-            _root = _scanner.CreateRoot(SelectedPath);
+            _root = _scanner.CreateRoot(scanPath);
             _root.IsExpanded = true;
             HasAnalysis = true;
             Roots.Add(_root);
@@ -635,6 +670,7 @@ public partial class MainWindowViewModel : ViewModelBase
         finally
         {
             IsScanning = false;
+            _pendingMftSort = null;
             _uiTimer?.Stop();
             _cts?.Dispose();
             _cts = null;
@@ -668,8 +704,11 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(CurrentSizeText));
         OnPropertyChanged(nameof(IsDragOver));
         ScanTick++;
-        // The MFT builder sorts children by size descending; re-sort if the user selected another order.
-        if (SelectedSort.Key != SortKey.Size || SelectedSort.Ascending)
+        // The MFT builder applied the sort that was active when the scan started (on its
+        // background thread). Only re-sort here if the user changed the sort mid-scan, or
+        // when ApplyMftResult is invoked directly without a builder-applied order.
+        var orderApplied = _pendingMftSort is not null && ReferenceEquals(_pendingMftSort, SelectedSort);
+        if (!orderApplied && (SelectedSort.Key != SortKey.Size || SelectedSort.Ascending))
             ReSortTree();
     }
 
@@ -757,9 +796,10 @@ public partial class MainWindowViewModel : ViewModelBase
     private const int MaxChildrenPerDir = 200;
 
     private Comparison<FileSystemNode> CurrentComparison()
+        => BuildComparison(SelectedSort.Key, SelectedSort.Ascending);
+
+    private static Comparison<FileSystemNode> BuildComparison(SortKey key, bool asc)
     {
-        var key = SelectedSort.Key;
-        var asc = SelectedSort.Ascending;
         Comparison<FileSystemNode> cmp = key switch
         {
             SortKey.Name => (a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
@@ -864,6 +904,7 @@ public partial class MainWindowViewModel : ViewModelBase
                 Name = $"… 其余 {otherCount:N0} 项",
                 FullPath = node.FullPath,
                 Kind = NodeKind.File,
+                IsSummary = true,
                 Parent = node
             };
             // node.Size includes every descendant; subtracting the kept direct
@@ -877,18 +918,29 @@ public partial class MainWindowViewModel : ViewModelBase
         // filter applied during scanning can be re-run by the caller.
         foreach (var k in kept) k.IsFilterMatch = true;
         node.Children = new ObservableCollection<FileSystemNode>(kept);
+        node.DirectEntryCount = totalChildren;
 
         node.RefreshPercent();
         foreach (var c in node.Children)
             if (c.IsDirectory) FinalizeNode(c, cmp);
+        // Recursive file count for future delete roll-backs (direct files + all subdirs).
+        var recursiveFiles = node.FileCount;
+        foreach (var c in node.Children)
+            if (c.IsDirectory) recursiveFiles += c.RecursiveFileCount;
+        node.RecursiveFileCount = recursiveFiles;
     }
 
     private static long EstimateUsedSpace(string path)
     {
         try
         {
+            // Only a whole drive gives a meaningful "percent scanned" denominator.
+            // For a subdirectory the drive's used bytes would be mostly unrelated to
+            // the scanned subtree (progress would sit near 0% until the very end).
+            var full = Path.GetFullPath(path);
             var root = Path.GetPathRoot(path);
-            if (!string.IsNullOrEmpty(root))
+            if (!string.IsNullOrEmpty(root)
+                && string.Equals(Path.TrimEndingDirectorySeparator(full), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase))
             {
                 var di = new DriveInfo(root);
                 if (di.IsReady) return di.TotalSize - di.TotalFreeSpace;
@@ -914,7 +966,8 @@ public partial class MainWindowViewModel : ViewModelBase
     public void RemoveNode(FileSystemNode node)
     {
         var parent = node.Parent;
-        if (parent is null) return;
+        // Synthetic "… 其余 N 项" rows are not real files: never roll back totals for them.
+        if (parent is null || node.IsSummary) return;
 
         // If the folder browser is inside the removed subtree, step out first.
         for (var n = CurrentNode; n is not null; n = n.Parent)
@@ -927,8 +980,12 @@ public partial class MainWindowViewModel : ViewModelBase
         }
 
         var size = node.Size;
+        // Files removed with this node: for a file 1; for a folder the recursive file
+        // count captured at build/finalize time (fallback: walk visible subdirectories).
+        var removedFiles = CountFilesInSubtree(node);
         parent.Children.Remove(node);
         _liveNodes.Remove(node);
+        if (parent.DirectEntryCount > 0) parent.DirectEntryCount = Math.Max(0, parent.DirectEntryCount - 1);
 
         // Size rolls back through every ancestor. DirectoryCount is recursive
         // (accumulated during scan), so it rolls back through ancestors too.
@@ -938,12 +995,12 @@ public partial class MainWindowViewModel : ViewModelBase
             n.Size -= size;
             if (node.IsDirectory)
                 n.DirectoryCount -= node.DirectoryCount + 1;
+            if (removedFiles > 0 && n.RecursiveFileCount > 0)
+                n.RecursiveFileCount = Math.Max(0, n.RecursiveFileCount - removedFiles);
         }
         if (!node.IsDirectory)
-        {
             parent.FileCount -= 1;
-            TotalFiles = Math.Max(0, TotalFiles - 1);
-        }
+        TotalFiles = Math.Max(0, TotalFiles - removedFiles);
         if (_root is not null)
         {
             TotalSize = _root.Size;
@@ -954,9 +1011,24 @@ public partial class MainWindowViewModel : ViewModelBase
         while (root.Parent is not null) root = root.Parent;
         root.RefreshPercent();
         foreach (var c in EnumerateTree(root)) c.RefreshPercent();
+        // Recompute the filter state/counts after the removal (and after any step-out above).
+        ApplyFilter(FilterText);
         OnPropertyChanged(nameof(IsCurrentEmpty));
         OnPropertyChanged(nameof(CurrentCountText));
         OnPropertyChanged(nameof(CurrentSizeText));
+        ScanTick++; // repaint Treemap; its control also resets _current if it was detached
+    }
+
+    private static int CountFilesInSubtree(FileSystemNode node)
+    {
+        if (!node.IsDirectory) return node.IsSummary ? 0 : 1;
+        if (node.RecursiveFileCount > 0) return node.RecursiveFileCount;
+        // Fallback for nodes built without the cached count (e.g. a cancelled scan):
+        // direct files (FileCount is exact) + visible subdirectories.
+        var total = node.FileCount;
+        foreach (var c in node.Children)
+            if (c.IsDirectory) total += CountFilesInSubtree(c);
+        return total;
     }
 
     private static IEnumerable<FileSystemNode> EnumerateTree(FileSystemNode node)

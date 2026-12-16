@@ -23,6 +23,26 @@ public sealed class FileSystemNode : INotifyPropertyChanged
     public required string FullPath { get; init; }
     public NodeKind Kind { get; init; }
 
+    /// <summary>
+    /// True for the synthetic "… 其余 N 项" placeholder row that folds entries
+    /// beyond the per-directory cap. It does not correspond to a real file, so
+    /// opening / deleting it must be refused and it must never be counted in totals.
+    /// </summary>
+    public bool IsSummary { get; init; }
+
+    /// <summary>
+    /// True number of direct entries (subdirectories + files) as reported by the
+    /// scanner/builder. 0 means "not provided" and the visible Children count is used.
+    /// </summary>
+    public int DirectEntryCount { get; set; }
+
+    /// <summary>
+    /// Number of files contained in this node's subtree (for a file: 1). Populated by
+    /// the MFT builder / finalize pass so deleting a folder can roll back TotalFiles
+    /// even when some subdirectories were folded into the summary row.
+    /// </summary>
+    public int RecursiveFileCount { get; set; }
+
     public DateTime LastModified { get; set; }
 
     // Background scanner accumulates here via Interlocked (no UI touch).
@@ -78,6 +98,7 @@ public sealed class FileSystemNode : INotifyPropertyChanged
             OnPropertyChanged(nameof(SizeText));
             OnPropertyChanged(nameof(PercentOfRoot));
             OnPropertyChanged(nameof(PercentText));
+            OnPropertyChanged(nameof(BarBrush));
         }
     }
 
@@ -141,7 +162,14 @@ public sealed class FileSystemNode : INotifyPropertyChanged
     /// <summary>Type column text: "文件夹" for directories, extension (or "文件") for files.</summary>
     public string TypeText => Kind != NodeKind.File
         ? (IsAccessDenied ? "无权限" : "文件夹")
-        : (Extension.Length > 0 ? Extension : "文件");
+        : IsSummary
+            ? "已折叠"
+            : (Extension.Length > 0 ? Extension : "文件");
+
+    /// <summary>Tooltip for the row: real items show their full path; summary rows explain themselves.</summary>
+    public string TooltipText => IsSummary
+        ? "已折叠的条目汇总（不指向具体文件，仅展示最大的 200 项）；筛选只作用于当前显示的条目，全部内容请在资源管理器中查看"
+        : FullPath;
 
     public string LastModifiedText =>
         LastModified == default ? "" : LastModified.ToString("yyyy-MM-dd HH:mm");
@@ -170,7 +198,7 @@ public sealed class FileSystemNode : INotifyPropertyChanged
     {
         NodeKind.Drive => "🖴",
         NodeKind.Directory => IsAccessDenied ? "🔒" : "📁",
-        _ => "📄"
+        _ => IsSummary ? "…" : "📄"
     };
 
     public double PercentOfRoot
@@ -202,6 +230,7 @@ public sealed class FileSystemNode : INotifyPropertyChanged
                 OnPropertyChanged(nameof(SizeText));
                 OnPropertyChanged(nameof(PercentOfRoot));
                 OnPropertyChanged(nameof(PercentText));
+                OnPropertyChanged(nameof(BarBrush));
             }
         }
         var f = ReadBgFileCount();
@@ -226,6 +255,7 @@ public sealed class FileSystemNode : INotifyPropertyChanged
         if (PropertyChanged is null) return;
         OnPropertyChanged(nameof(PercentOfRoot));
         OnPropertyChanged(nameof(PercentText));
+        OnPropertyChanged(nameof(BarBrush));
     }
 
     public void SortChildrenBySizeDescending()

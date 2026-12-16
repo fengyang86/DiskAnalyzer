@@ -10,7 +10,11 @@ namespace DiskAnalyzer.Services.Cleaning;
 /// <list type="bullet">
 /// <item><description><c>sendToRecycleBin: true</c> — Recycle Bin only (undoable).
 /// If the shell operation fails the item is left untouched and <c>false</c> is
-/// returned. This mode NEVER falls back to a permanent delete.</description></item>
+/// returned. This mode NEVER falls back to a permanent delete on its own; if the
+/// item is too large to fit the Recycle Bin, Windows shows its own "delete
+/// permanently?" confirmation (FOF_WANTNUKEWARNING). Only an explicit user "Yes"
+/// in that OS prompt causes a permanent delete, and declining leaves the item
+/// untouched (<c>false</c>).</description></item>
 /// <item><description><c>sendToRecycleBin: false</c> — permanent delete. Callers must
 /// opt in explicitly; <c>false</c> is returned when the delete fails (locked file,
 /// no permission, ...).</description></item>
@@ -28,6 +32,10 @@ internal static class FileDeleter
     private const int FOF_NOCONFIRMATION = 0x0010;
     private const int FOF_SILENT = 0x0004;
     private const int FOF_NOERRORUI = 0x0400;
+    // Partially overrides FOF_NOCONFIRMATION: when an item cannot be recycled
+    // (e.g. larger than the Recycle Bin limit) the shell warns before permanently
+    // deleting it instead of silently destroying it.
+    private const int FOF_WANTNUKEWARNING = 0x4000;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
     private struct SHFILEOPSTRUCT
@@ -82,7 +90,7 @@ internal static class FileDeleter
             {
                 wFunc = FO_DELETE,
                 pFrom = path + '\0' + '\0',
-                fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+                fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING,
             };
             return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted;
         }

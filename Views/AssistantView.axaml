@@ -178,7 +178,7 @@
                                Foreground="{DynamicResource AccentTextBrush}" TextWrapping="Wrap"
                                IsVisible="{Binding HasSettingsStatus}" />
                     <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="Key 仅保存在本机 %APPDATA%\DiskAnalyzer\ai-settings.json；建议使用专用低额度 Key 或本地模型（Ollama 等）。Endpoint 为 localhost / 127.0.0.1 时可留空 Key；对话内容会发往你填写的 Endpoint，不经过本应用的任何服务器。" />
+                               Text="注意：API Key 以明文（未加密）保存在本机 %APPDATA%\DiskAnalyzer\ai-settings.json，能读取你用户配置目录的程序都可以读到它；请使用专用低额度 Key（或本地模型如 Ollama），不要在共享电脑上保存高权限 Key。Endpoint 为 localhost / 127.0.0.1 时可留空 Key；对话内容会发往你填写的 Endpoint，不经过本应用的任何服务器。" />
                 </StackPanel>
             </StackPanel>
         </Border>

@@ -27,8 +27,9 @@ internal static class MftTreeBuilder
     /// <param name="records">Parsed in-use base records (system records &lt; 24 already excluded).</param>
     /// <param name="rootPath">Normalized drive root, e.g. <c>C:\</c>.</param>
     /// <param name="rootLastModified">Last-write time for the synthetic root node.</param>
-    public static MftTreeBuildResult Build(IReadOnlyList<MftRecordInfo> records, string rootPath, DateTime rootLastModified)
-        => BuildCore(records, rootPath, rootLastModified, null)
+    public static MftTreeBuildResult Build(IReadOnlyList<MftRecordInfo> records, string rootPath, DateTime rootLastModified,
+        Comparison<FileSystemNode>? displayOrder = null)
+        => BuildCore(records, rootPath, rootLastModified, null, displayOrder)
            ?? throw new InvalidOperationException("MFT root directory record not found");
 
     /// <summary>
@@ -39,15 +40,18 @@ internal static class MftTreeBuilder
     /// </summary>
     public static bool TryBuild(
         IReadOnlyList<MftRecordInfo> records, string rootPath, DateTime rootLastModified,
-        string? relativeTargetPath, out MftTreeBuildResult? result)
+        string? relativeTargetPath, out MftTreeBuildResult? result,
+        Comparison<FileSystemNode>? displayOrder = null)
     {
-        result = BuildCore(records, rootPath, rootLastModified, relativeTargetPath);
+        result = BuildCore(records, rootPath, rootLastModified, relativeTargetPath, displayOrder);
         return result is not null;
     }
 
     private static MftTreeBuildResult? BuildCore(
-        IReadOnlyList<MftRecordInfo> records, string rootPath, DateTime rootLastModified, string? relativeTargetPath)
+        IReadOnlyList<MftRecordInfo> records, string rootPath, DateTime rootLastModified, string? relativeTargetPath,
+        Comparison<FileSystemNode>? displayOrder)
     {
+        if (records.Count == 0) return null;
         var dirs = new Dictionary<uint, DirInfo>(records.Count / 4 + 16);
         var files = new List<FileInfo>(records.Count);
         foreach (var r in records)
@@ -140,17 +144,28 @@ internal static class MftTreeBuilder
             list.Add(f);
         }
 
+        // An MFT result where the root/target has no entries at all is far more likely
+        // a parse/read failure than a truly empty drive — return null so the caller
+        // falls back to the directory scanner instead of reporting an empty disk.
+        if (order.Count == 1 && !directFiles.ContainsKey(rootRecord)) return null;
+
         // Bottom-up totals (order reversed = children before parents).
         var totalSize = new Dictionary<uint, long>(order.Count);
         var dirCount = new Dictionary<uint, int>(order.Count);
+        var fileCount = new Dictionary<uint, int>(order.Count);
         for (var i = order.Count - 1; i >= 0; i--)
         {
             var id = order[i];
             long size = 0;
+            var filesHere = 0;
             if (directFiles.TryGetValue(id, out var fl))
+            {
                 foreach (var f in fl) size += f.Size;
+                filesHere = fl.Count;
+            }
 
             var count = 0;
+            var nestedFiles = 0;
             if (dirChildren.TryGetValue(id, out var kids))
             {
                 foreach (var k in kids)
@@ -158,10 +173,12 @@ internal static class MftTreeBuilder
                     if (!reachable.Contains(k)) continue;
                     size += totalSize[k];
                     count += 1 + dirCount[k];
+                    nestedFiles += fileCount[k];
                 }
             }
             totalSize[id] = size;
             dirCount[id] = count;
+            fileCount[id] = filesHere + nestedFiles;
         }
 
         // Synthetic root node.
@@ -178,6 +195,7 @@ internal static class MftTreeBuilder
         root.Size = totalSize.GetValueOrDefault(rootRecord);
         root.DirectoryCount = dirCount.GetValueOrDefault(rootRecord);
         root.FileCount = directFiles.TryGetValue(rootRecord, out var rootFiles) ? rootFiles.Count : 0;
+        root.RecursiveFileCount = fileCount.GetValueOrDefault(rootRecord);
 
         // Create directory nodes top-down.
         var nodes = new Dictionary<uint, FileSystemNode>(order.Count) { [rootRecord] = root };
@@ -197,6 +215,7 @@ internal static class MftTreeBuilder
             };
             node.Size = totalSize[id];
             node.DirectoryCount = dirCount[id];
+            node.RecursiveFileCount = fileCount[id];
             node.FileCount = directFiles.TryGetValue(id, out var df) ? df.Count : 0;
             nodes[id] = node;
             if (!childNodes.TryGetValue(di.Parent, out var plist))
@@ -255,16 +274,24 @@ internal static class MftTreeBuilder
                     Name = $"… 其余 {otherCount:N0} 项",
                     FullPath = node.FullPath,
                     Kind = NodeKind.File,
+                    IsSummary = true,
                     Parent = node,
                 };
                 summary.Size = Math.Max(0, node.Size - keptSum);
                 kept.Add(summary);
+                if (displayOrder is not null && kept.Count > 2)
+                    SortDisplayOrder(kept, displayOrder);
                 node.Children = new ObservableCollection<FileSystemNode>(kept);
             }
             else
             {
+                // Top-200 selection above is by size; the final display order can follow the
+                // user's active sort column (computed on this background thread, so the UI
+                // thread doesn't have to re-sort a 350k-directory tree after an MFT scan).
+                if (displayOrder is not null && all.Count > 1) all.Sort(displayOrder);
                 node.Children = new ObservableCollection<FileSystemNode>(all);
             }
+            node.DirectEntryCount = totalChildCount;
         });
 
         return new MftTreeBuildResult(root, totalSize.GetValueOrDefault(rootRecord), totalFiles, dirCount.GetValueOrDefault(rootRecord));
@@ -282,6 +309,20 @@ internal static class MftTreeBuilder
         var result = new List<FileInfo>(k);
         while (heap.Count > 0) result.Add(heap.Dequeue());
         return result;
+    }
+
+    /// <summary>Sorts real rows by the requested display order while keeping the summary row last.</summary>
+    private static void SortDisplayOrder(List<FileSystemNode> items, Comparison<FileSystemNode> displayOrder)
+    {
+        var last = items[^1];
+        if (!last.IsSummary)
+        {
+            items.Sort(displayOrder);
+            return;
+        }
+        items.RemoveAt(items.Count - 1);
+        items.Sort(displayOrder);
+        items.Add(last);
     }
 
     private static bool IsDriveRootPath(string path)

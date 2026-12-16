@@ -76,11 +76,10 @@ public abstract class CleanerBase : ICleaner
         if (DeleteRootItself)
         {
             var size = FastTreeWalk.SumFileBytes(root, token);
-            if (size > 0)
-            {
-                _items.Add(new CleanItem { Path = root, Size = size, IsDirectory = true });
-                total += size;
-            }
+            // The root itself is the cleanup target whenever it exists — even if it
+            // contains only empty directories / zero-byte files (size == 0).
+            _items.Add(new CleanItem { Path = root, Size = size, IsDirectory = true });
+            total += size;
             return total;
         }
 
@@ -92,6 +91,10 @@ public abstract class CleanerBase : ICleaner
         var dirs = new List<FastTreeWalk.DirEntry>();
         var dirIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         HashSet<string>? pendingParents = null;
+        // 判定空目录时不能忽略不可访问目录：否则“没权限看到内容”的子树会被当作
+        // 不存在，进而把仍有数据的目录判为空目录。枚举异常时跳过空目录判定（仍保留
+        // 已收集到的匹配文件），只做安全的清理。
+        var enumerationComplete = true;
         try
         {
             var enumerable = new FileSystemEnumerable<byte>(root, (ref FileSystemEntry entry) =>
@@ -113,18 +116,19 @@ public abstract class CleanerBase : ICleaner
                     total += length;
                 }
                 return 0;
-            }, FastTreeWalk.Options);
+            }, FastTreeWalk.StrictOptions);
 
             foreach (var _ in enumerable)
                 token.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) when (FastTreeWalk.IsBenign(ex)) { }
+        catch (Exception ex) when (FastTreeWalk.IsBenign(ex)) { enumerationComplete = false; }
 
         // Only empty directories (no non-zero-byte file in the subtree) are themselves cleanable.
         // Files inside non-empty dirs are already counted individually above, so don't add the
         // dir's size here (would double-count).
-        FastTreeWalk.EmitEmptyDirectories(dirs, dirIndex, pendingParents, items, token);
+        if (enumerationComplete)
+            FastTreeWalk.EmitEmptyDirectories(dirs, dirIndex, pendingParents, items, token);
         return total;
     }
 
@@ -135,43 +139,56 @@ public abstract class CleanerBase : ICleaner
         var errors = new List<string>();
         var failedPaths = new List<string>();
 
-        foreach (var item in _items)
+        try
         {
-            token.ThrowIfCancellationRequested();
-            try
+            foreach (var item in _items)
             {
-                // 优先回收站（可撤销）；回收失败时，仅 AllowPermanentFallback=true
-                // 的清理器（默认 Safe 级）才显式尝试永久删除，其余跳过并记失败，
-                // 避免对 Caution/Dangerous 级做不可逆删除。
-                // 注意：下面的回收站调用本身绝不会永久删除（回收失败直接返回 false），
-                // 永久删除只发生在显式的 sendToRecycleBin: false 调用中。
-                var deleted = FileDeleter.TryDelete(item.Path, item.IsDirectory, sendToRecycleBin: true);
-                if (!deleted && AllowPermanentFallback)
-                    deleted = FileDeleter.TryDelete(item.Path, item.IsDirectory, sendToRecycleBin: false);
-                if (deleted)
+                token.ThrowIfCancellationRequested();
+                try
                 {
-                    freed += item.Size;
-                    processed++;
+                    // 回收站优先（可撤销）。清理器不再自行调用永久删除：
+                    //  - 若项目无法进入回收站（过大/回收站已关闭/无回收站），
+                    //    FileDeleter 的 FOF_WANTNUKEWARNING 会让 Windows 弹窗确认，
+                    //    用户明确同意后才会永久删除，取消则返回 false 并跳过；
+                    //  - 其余失败（占用/权限）跳过并写入报告，绝不在用户不知情时永久删除。
+                    //  - 扫描后已消失的项目不算“已释放”，也不计入已处理。
+                    var exists = item.IsDirectory ? Directory.Exists(item.Path) : File.Exists(item.Path);
+                    if (!exists)
+                    {
+                        progress?.Report(processed + failed);
+                        continue;
+                    }
+                    var deleted = FileDeleter.TryDelete(item.Path, item.IsDirectory, sendToRecycleBin: true);
+                    if (deleted)
+                    {
+                        freed += item.Size;
+                        processed++;
+                    }
+                    else
+                    {
+                        failed++;
+                        failedPaths.Add(item.Path);
+                        errors.Add($"跳过(被占用、已取消或权限不足): {item.Path}");
+                    }
                 }
-                else
+                catch (OperationCanceledException) { throw; }
+                catch (System.Exception ex)
                 {
                     failed++;
                     failedPaths.Add(item.Path);
-                    errors.Add($"跳过(锁定或不存在): {item.Path}");
+                    errors.Add($"{item.Path}: {ex.Message}");
                 }
+                progress?.Report(processed + failed);
             }
-            catch (System.Exception ex)
-            {
-                failed++;
-                failedPaths.Add(item.Path);
-                errors.Add($"{item.Path}: {ex.Message}");
-            }
-            // processed and failed are each incremented once above; report the
-            // running total without re-incrementing.
-            progress?.Report(processed + failed);
+        }
+        finally
+        {
+            // Even when cancelled part-way, the stale item snapshot must not survive:
+            // otherwise a later retry would count already-removed items as freed again.
+            _items.Clear();
         }
 
-        _items.Clear();
+        _reclaimableSize = 0;
         return Task.FromResult(new CleanResult(freed, processed, failed, errors, failedPaths));
     }
 }

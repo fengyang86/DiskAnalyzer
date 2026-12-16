@@ -100,6 +100,7 @@ MFT 读取器始终读完整个卷的 MFT，但 `MftTreeBuilder.TryBuild(..., re
 ## 3. 垃圾清理扫描优化（并行 + 单遍枚举）
 
 - **单遍 `FileSystemEnumerable`**：`FastTreeWalk` 取代 `FileInfo`/`DirectoryInfo` 递归（`SafeEnumeration` 已移除）。`RuleBasedCleaner.ScanContent`：先一层枚举目标目录，把文件与顶层子目录分开；每个子目录分区做一次递归遍历（span 内匹配扩展名/前缀/模式/年龄/大小）；空目录语义与原 `GetDirSize == 0` 等价（只含 0 字节文件的目录仍视为空，有测试锁定）。
+- **空目录清理范围（审查后收紧）**：带文件筛选的规则（如 `user.old.logs`：`.log` + 7 天）**只清理命中的文件**，不再顺带收集空目录/只含 0 字节文件的目录——否则清“旧日志”会把 `%LOCALAPPDATA%` 全树的空目录乃至只剩空目录的应用目录都移入回收站，而确认页的 Top-N 预览看不到这些 0 字节项。无筛选规则与 `OnlyEmptyDirectories` 规则保留“空目录也可清理”的语义；需要判定空目录的枚举不忽略不可访问目录，遇异常即放弃本次空目录判定，避免把“没权限看到内容”的目录误判为空目录。
 - **重规则分区并行**：顶层子目录 ≥ 4 时 `Parallel.For`，`PartitionConcurrency = 4`，按分区顺序确定性合并；分区内异常隔离、取消透传。
 - **多规则并行**：`DiskCleanerService.ScanAsync` 用 4 个 worker 按索引取任务；单规则异常照旧隔离为 `ScanErrors`（稳定按规则索引排序）、`OperationCanceledException` 统一重抛、`progress` 的 `done` 为「已完成规则数」（1..N）；旧 2 参 / 3 参调用保持兼容。
 - **清理页状态文案**：并行扫描下 `done` 是完成数而非规则下标，进度文案改为「正在并行扫描 x/y…」（避免显示一条并未在跑的规则名）。

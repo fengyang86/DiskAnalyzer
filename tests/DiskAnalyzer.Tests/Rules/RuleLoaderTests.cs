@@ -39,6 +39,32 @@ public class RuleLoaderTests : System.IDisposable
     }
 
     [Fact]
+    public void LoadAll_NullLocationInUserRule_ReportsErrorAndKeepsLoadingOthers()
+    {
+        // A malformed user rule must never crash app startup (CleanViewModel field init).
+        File.WriteAllText(Path.Combine(_userDir, "bad-null-location.json"),
+            """{"id":"user.bad","name":"bad","description":"bad","risk":"safe","locations":[null]}""");
+
+        var (rules, errors) = RuleLoader.LoadAll(_userDir);
+
+        Assert.Contains(errors, e => e.Contains("bad-null-location.json"));
+        Assert.DoesNotContain(rules, r => r.Rule.Id == "user.bad");
+        Assert.Contains("user.temp", rules.Select(r => r.Rule.Id));
+    }
+
+    [Fact]
+    public void LoadAll_UserRuleWithParentTraversalMatch_IsRejected()
+    {
+        File.WriteAllText(Path.Combine(_userDir, "escape.json"),
+            """{"id":"user.escape","name":"escape","description":"escape","risk":"safe","locations":[{"root":"%LOCALAPPDATA%","match":"../../.."}]}""");
+
+        var (rules, errors) = RuleLoader.LoadAll(_userDir);
+
+        Assert.Contains(errors, e => e.Contains("escape.json"));
+        Assert.DoesNotContain(rules, r => r.Rule.Id == "user.escape");
+    }
+
+    [Fact]
     public void LoadAll_UserRuleOverridesBuiltInBySameId()
     {
         var custom = """{"id":"user.temp","name":"自定义临时","description":"覆盖内置","risk":"safe","locations":[{"root":"%TEMP%","match":""}]}""";

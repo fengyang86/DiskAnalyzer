@@ -132,6 +132,7 @@
                                           VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" />
                                 <TextBox x:Name="PathBox" Grid.Column="1" Classes="borderless"
                                          Text="{Binding SelectedPath}"
+                                         IsEnabled="{Binding !IsScanning}"
                                          PlaceholderText="输入或粘贴目录路径，或把文件夹拖进窗口"
                                          VerticalAlignment="Center"
                                          KeyDown="OnPathKeyDown" />
@@ -140,11 +141,12 @@
 
                         <ComboBox Grid.Column="1" ItemsSource="{Binding EngineLabels}"
                                   SelectedIndex="{Binding SelectedEngineIndex}"
+                                  IsEnabled="{Binding !IsScanning}"
                                   Width="122" MinHeight="36" VerticalAlignment="Center"
                                   ToolTip.Tip="扫描引擎：自动＝磁盘根目录用 MFT 快速扫描、子目录用并行目录枚举；MFT 快速＝任意本地目录强制读取 MFT（需管理员 + NTFS，失败自动回退）；目录枚举＝始终并行目录扫描" />
 
                         <Button Grid.Column="2" Classes="icon" Width="36" Height="36" MinHeight="36"
-                                Command="{Binding BrowseCommand}" ToolTip.Tip="浏览文件夹">
+                                Command="{Binding BrowseCommand}" IsEnabled="{Binding !IsScanning}" ToolTip.Tip="浏览文件夹">
                             <PathIcon Data="{StaticResource IcoFolderOpen}" Width="17" Height="17" />
                         </Button>
 
@@ -418,7 +420,8 @@
                                     <DataTemplate x:DataType="models:FileSystemNode">
                                         <Border Classes="treeRow" Height="38" Padding="14,0" IsVisible="{Binding IsFilterMatch}"
                                                 Background="Transparent" DoubleTapped="OnRowDoubleTapped"
-                                                ToolTip.Tip="{Binding FullPath}">
+                                                ContextRequested="OnRowContextRequested"
+                                                ToolTip.Tip="{Binding TooltipText}">
                                             <Border.ContextMenu>
                                                 <ContextMenu>
                                                     <MenuItem Header="打开所在文件夹" Click="OnOpenContaining" />

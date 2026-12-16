@@ -208,6 +208,43 @@ public sealed class TreemapControl : Control
             SetHandCursor(false);
             InvalidateVisual();
         }
+        else if (change.Property == TickProperty)
+        {
+            // The analysis tree can be mutated in place (e.g. a folder is recycled on the
+            // Analyze page): the drilled-into node may no longer be attached. Step back
+            // to the root instead of rendering a detached (stale) subtree.
+            if (Root is null)
+            {
+                _current = null;
+                ClearHoverState();
+            }
+            else
+            {
+                if (!IsInCurrentTree(_current))
+                {
+                    _current = Root;
+                    ClearHoverState();
+                    SetHandCursor(false);
+                }
+                else if (_hoverNode is not null && !IsInCurrentTree(_hoverNode))
+                {
+                    ClearHoverState();
+                }
+            }
+        }
+    }
+
+    /// <summary>True when <paramref name="node"/> is still reachable from Root through live Children links.</summary>
+    private bool IsInCurrentTree(FileSystemNode? node)
+    {
+        if (node is null || Root is null) return false;
+        var n = node;
+        while (n.Parent is not null)
+        {
+            if (!n.Parent.Children.Contains(n)) return false;
+            n = n.Parent;
+        }
+        return ReferenceEquals(n, Root);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

@@ -14,9 +14,8 @@
         Background="{DynamicResource WindowBackdropBrush}"
         RequestedThemeVariant="Dark">
 
-    <Window.KeyBindings>
-        <KeyBinding Gesture="F5" Command="{Binding ScanCommand}" />
-        <KeyBinding Gesture="Ctrl+1" Command="{Binding NavigateCommand}" CommandParameter="Analyze" />
+            <Window.KeyBindings>
+                <KeyBinding Gesture="Ctrl+1" Command="{Binding NavigateCommand}" CommandParameter="Analyze" />
         <KeyBinding Gesture="Ctrl+2" Command="{Binding NavigateCommand}" CommandParameter="Treemap" />
         <KeyBinding Gesture="Ctrl+3" Command="{Binding NavigateCommand}" CommandParameter="Clean" />
         <KeyBinding Gesture="Ctrl+4" Command="{Binding NavigateCommand}" CommandParameter="Assistant" />

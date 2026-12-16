@@ -65,11 +65,10 @@ public sealed class RuleBasedCleaner : CleanerBase
                     if (loc.DeleteRootItself)
                     {
                         var size = FastTreeWalk.SumFileBytes(dir, token);
-                        if (size > 0)
-                        {
-                            _items.Add(new CleanItem { Path = dir, Size = size, IsDirectory = true });
-                            total += size;
-                        }
+                        // The matched directory itself is the target whenever it exists,
+                        // even if it only contains empty dirs / zero-byte files.
+                        _items.Add(new CleanItem { Path = dir, Size = size, IsDirectory = true });
+                        total += size;
                     }
                     else
                     {
@@ -115,6 +114,11 @@ public sealed class RuleBasedCleaner : CleanerBase
     private long ScanContent(string dir, Filter? filter, CancellationToken token)
     {
         var ctx = new ScanFilterContext(filter);
+        // 带文件筛选条件的规则只清理命中文件：不再顺带收集空目录/只含 0 字节文件的目录。
+        // 否则例如“清理 7 天前 .log”（根=%LOCALAPPDATA%）会把全树所有空目录乃至只剩空目录的
+        // 应用目录都加入清理列表，而确认页的 Top-N 预览根本看不到这些 0 字节项。
+        // 无筛选规则与 OnlyEmptyDirectories 规则仍沿用原有“空目录也可清理”的语义。
+        var collectEmptyDirs = ctx.CollectEmptyDirectories;
         var merged = new List<CleanItem>();
         long total = 0;
 
@@ -164,7 +168,7 @@ public sealed class RuleBasedCleaner : CleanerBase
                 {
                     Parallel.For(0, partitions.Count, options, i =>
                     {
-                        results[i] = ScanPartition(partitions[i], ctx, token);
+                        results[i] = ScanPartition(partitions[i], ctx, collectEmptyDirs, token);
                     });
                 }
                 catch (OperationCanceledException) { throw; }
@@ -178,7 +182,7 @@ public sealed class RuleBasedCleaner : CleanerBase
                 for (var i = 0; i < partitions.Count; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    results[i] = ScanPartition(partitions[i], ctx, token);
+                    results[i] = ScanPartition(partitions[i], ctx, collectEmptyDirs, token);
                 }
             }
 
@@ -199,7 +203,7 @@ public sealed class RuleBasedCleaner : CleanerBase
     /// 收集匹配 Filter 的文件、嵌套空目录，以及分区根自身（子树无任何非零字节文件时作为空目录）。
     /// 分区之间互不共享状态，可安全并行；单个分区的异常不会影响其它分区。
     /// </summary>
-    private static (long Total, List<CleanItem> Items) ScanPartition(string partitionRoot, ScanFilterContext ctx, CancellationToken token)
+    private static (long Total, List<CleanItem> Items) ScanPartition(string partitionRoot, ScanFilterContext ctx, bool collectEmptyDirs, CancellationToken token)
     {
         var items = new List<CleanItem>();
         var dirs = new List<FastTreeWalk.DirEntry>();
@@ -208,6 +212,7 @@ public sealed class RuleBasedCleaner : CleanerBase
         long total = 0;
         var anyBytes = false;
 
+        var enumerationComplete = true;
         try
         {
             var enumerable = new FileSystemEnumerable<byte>(partitionRoot, (ref FileSystemEntry entry) =>
@@ -232,7 +237,9 @@ public sealed class RuleBasedCleaner : CleanerBase
                 items.Add(new CleanItem { Path = entry.ToFullPath(), Size = length, IsDirectory = false });
                 total += length;
                 return 0;
-            }, FastTreeWalk.Options);
+            // 需要判定空目录时必须使用不忽略不可访问目录的选项：否则权限受限的子树会被
+            // 当成“不存在”，可能把仍有内容的目录误判为空目录而删除。
+            }, collectEmptyDirs ? FastTreeWalk.StrictOptions : FastTreeWalk.Options);
 
             foreach (var _ in enumerable)
                 token.ThrowIfCancellationRequested();
@@ -240,15 +247,20 @@ public sealed class RuleBasedCleaner : CleanerBase
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (FastTreeWalk.IsBenign(ex))
         {
-            // 枚举层面的异常（极端 IO 情况）：保留已收集结果，继续收尾。
+            // 枚举层面的异常（极端 IO/权限情况）：保留已收集到的匹配文件，但本次枚举
+            // 不完整 → 绝不据此判定空目录（宁可不删空目录，也不能误删非空目录）。
+            enumerationComplete = false;
         }
 
-        // 嵌套空目录（自底向上判定）。
-        FastTreeWalk.EmitEmptyDirectories(dirs, dirIndex, pendingParents, items, token);
+        if (collectEmptyDirs && enumerationComplete)
+        {
+            // 嵌套空目录（自底向上判定）。
+            FastTreeWalk.EmitEmptyDirectories(dirs, dirIndex, pendingParents, items, token);
 
-        // 分区根自身：语义等价于旧实现中"一级子目录 entry 的 GetDirSize(d) == 0 → 空目录条目"。
-        if (!anyBytes)
-            items.Add(new CleanItem { Path = partitionRoot, Size = 0, IsDirectory = true });
+            // 分区根自身：语义等价于旧实现中"一级子目录 entry 的 GetDirSize(d) == 0 → 空目录条目"。
+            if (!anyBytes)
+                items.Add(new CleanItem { Path = partitionRoot, Size = 0, IsDirectory = true });
+        }
 
         return (total, items);
     }
@@ -263,6 +275,8 @@ public sealed class RuleBasedCleaner : CleanerBase
     {
         public readonly bool OnlyEmptyDirectories;
         public readonly bool HasFilter;
+        /// <summary>空目录是否属于可清理项：无文件筛选，或规则明确只清空目录。</summary>
+        public readonly bool CollectEmptyDirectories;
 
         private readonly string[]? _prefixes;
         private readonly string[]? _patterns;
@@ -283,6 +297,7 @@ public sealed class RuleBasedCleaner : CleanerBase
             _minSizeBytes = filter?.MinSizeBytes is long min && min > 0 ? min : 0;
             HasFilter = _prefixes is not null || _patterns is not null || _extensions is not null
                 || _minAgeDays > 0 || _minSizeBytes > 0;
+            CollectEmptyDirectories = OnlyEmptyDirectories || !HasFilter;
         }
 
         public bool Matches(ReadOnlySpan<char> fileName, long length, DateTimeOffset lastWriteTimeUtc)

@@ -703,11 +703,14 @@
                         <!-- 快捷勾选 + 结果数 -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                             <Button Classes="ghost mini" Content="全选" Command="{Binding CheckAllCommand}"
-                                    ToolTip.Tip="勾选全部规则（含危险项，清理前仍需确认）" />
+                                    IsEnabled="{Binding CanModifySelection}"
+                                    ToolTip.Tip="勾选当前筛选结果中可见的全部规则（含危险项，清理前仍需确认）；被筛选隐藏的已选项保留不动" />
                             <Button Classes="ghost mini" Content="仅安全" Command="{Binding CheckSafeOnlyCommand}"
-                                    ToolTip.Tip="只勾选安全级规则" />
+                                    IsEnabled="{Binding CanModifySelection}"
+                                    ToolTip.Tip="当前筛选结果中只勾选安全级规则（不影响隐藏行）" />
                             <Button Classes="ghost mini" Content="全不选" Command="{Binding UncheckAllCommand}"
-                                    ToolTip.Tip="取消勾选全部规则" />
+                                    IsEnabled="{Binding CanModifySelection}"
+                                    ToolTip.Tip="取消勾选当前筛选结果中可见的规则（不影响隐藏行）" />
                             <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}"
                                     Margin="7,0" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding ResultCountText}" Classes="muted"

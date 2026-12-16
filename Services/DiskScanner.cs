@@ -249,12 +249,14 @@ public sealed class DiskScanner
     private sealed class WorkQueue
     {
         private readonly ConcurrentStack<FileSystemNode> _stack = new();
+        private readonly object _gate = new();
         private int _pending;
 
         public void AddInitial(FileSystemNode node)
         {
             _pending = 1;
             _stack.Push(node);
+            Signal();
         }
 
         public void Add(FileSystemNode node)
@@ -262,9 +264,14 @@ public sealed class DiskScanner
             // Increment before pushing so no worker observes "empty and idle".
             Interlocked.Increment(ref _pending);
             _stack.Push(node);
+            Signal();
         }
 
-        public void Done() => Interlocked.Decrement(ref _pending);
+        public void Done()
+        {
+            if (Interlocked.Decrement(ref _pending) == 0)
+                SignalAll();
+        }
 
         public bool TryTake(CancellationToken token, out FileSystemNode node)
         {
@@ -281,8 +288,25 @@ public sealed class DiskScanner
                     node = null!;
                     return false;
                 }
-                Thread.Yield();
+                // Idle workers block instead of busy-spinning (a slow or blocked directory
+                // used to make every other worker burn a core on Thread.Yield). The short
+                // timeout keeps cancellation responsive.
+                lock (_gate)
+                {
+                    if (_stack.IsEmpty && Volatile.Read(ref _pending) > 0)
+                        Monitor.Wait(_gate, 50);
+                }
             }
+        }
+
+        private void Signal()
+        {
+            lock (_gate) Monitor.PulseAll(_gate);
+        }
+
+        private void SignalAll()
+        {
+            lock (_gate) Monitor.PulseAll(_gate);
         }
     }
 }

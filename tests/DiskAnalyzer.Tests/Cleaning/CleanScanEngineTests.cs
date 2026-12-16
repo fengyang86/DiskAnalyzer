@@ -61,17 +61,15 @@ public class CleanScanEngineTests : IDisposable
         => File.SetLastWriteTime(path, DateTime.Now.AddDays(-daysAgo));
 
     [Fact]
-    public async Task Scan_FilteredTree_EmitsMatchingFilesAndEmptyDirs_PreservingOldSemantics()
+    public async Task Scan_FilteredTree_EmitsOnlyMatchingFiles_NotEmptyDirectories()
     {
         // 结构：
         //   old-top.log (2B, 旧)          → 命中
         //   fresh-top.log (2B, 新)        → 年龄过滤掉
         //   note.txt (2B)                 → 扩展名不匹配
         //   a/data.bin (2B) + a/b/old.log (5B, 旧) → only old.log 命中；a/b 非空
-        //   emptyTop/                     → 空目录条目
-        //   nested/emptyInner/            → 空目录条目（nested 自身非空？它含子目录 emptyInner/emptyDeep，均无字节 → nested 也是空）
-        //   nested/emptyDeep/leaf/        → 空目录条目
-        //   zeroOnly/zero.txt (0B)        → 只含 0 字节文件：旧语义下 zeroOnly 仍算空目录
+        //   emptyTop/、nested/…、zeroOnly/ → 带文件筛选的规则不再清理空目录/0 字节目录
+        //   （旧语义会把 %LOCALAPPDATA% 下所有空目录都加入“旧日志”清理列表）
         Directory.CreateDirectory(P("a", "b"));
         Directory.CreateDirectory(P("emptyTop"));
         Directory.CreateDirectory(P("nested", "emptyInner"));
@@ -92,23 +90,14 @@ public class CleanScanEngineTests : IDisposable
         Assert.Equal(7, total);                 // 5 + 2
         Assert.Equal(7, cleaner.ReclaimableSize);
 
-        var expected = new[]
-        {
-            "a/b/old.log", "emptyTop", "nested", "nested/emptyDeep", "nested/emptyDeep/leaf",
-            "nested/emptyInner", "old-top.log", "zeroOnly",
-        };
-        Assert.Equal(expected, Rel(cleaner.Items, _root));
+        // 只命中匹配的文件；空目录 / 只含 0 字节文件的目录不再作为清理项。
+        Assert.Equal(new[] { "a/b/old.log", "old-top.log" }, Rel(cleaner.Items, _root));
+        Assert.All(cleaner.Items, i => Assert.False(i.IsDirectory));
 
-        // 命中文件的 Size 正确；空目录条目 Size=0 且 IsDirectory=true。
+        // 命中文件的 Size 正确。
         var byRel = cleaner.Items.ToDictionary(i => Path.GetRelativePath(_root, i.Path).Replace('\\', '/'));
         Assert.Equal(5, byRel["a/b/old.log"].Size);
         Assert.Equal(2, byRel["old-top.log"].Size);
-        Assert.False(byRel["old-top.log"].IsDirectory);
-        foreach (var dir in new[] { "emptyTop", "nested", "nested/emptyDeep", "nested/emptyDeep/leaf", "nested/emptyInner", "zeroOnly" })
-        {
-            Assert.Equal(0, byRel[dir].Size);
-            Assert.True(byRel[dir].IsDirectory, dir + " should be an empty-directory item");
-        }
     }
 
     [Fact]
@@ -183,16 +172,8 @@ public class CleanScanEngineTests : IDisposable
 
         var rel = Rel(cleaner.Items, _root);
         var expectedLogs = Enumerable.Range(0, 12).Select(i => $"p{i:00}/old.log").Append("top-old.log").OrderBy(x => x, StringComparer.Ordinal).ToArray();
-        Assert.Equal(expectedLogs, rel.Where(x => x.EndsWith(".log")).ToArray());
-
-        var expectedEmptyDirs = new List<string>();
-        for (var i = 0; i < 12; i++)
-        {
-            expectedEmptyDirs.Add($"p{i:00}/sub");
-            if (i % 2 == 0) expectedEmptyDirs.Add($"p{i:00}/sub/leaf");
-        }
-        Assert.Equal(expectedEmptyDirs.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
-            rel.Where(x => !x.EndsWith(".log")).ToArray());
+        // 带筛选的规则只收集命中文件，不再附带空目录项（并行与串行一致）。
+        Assert.Equal(expectedLogs, rel);
     }
 
     [Fact]

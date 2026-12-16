@@ -21,7 +21,7 @@ DiskAnalyzer（磁盘空间分析器）是基于 Avalonia 12.0.1（.NET 10 / Win
 | 清理器数量 | 9 个：7 个"路径型"（`CleanerBase` 子类）+ 2 个"特殊型"（回收站 P/Invoke、卸载残留读注册表） |
 | 核心契约 | `ICleaner` 两阶段：`ScanAsync`（只测量不删除）→ `CleanAsync`（执行删除） |
 | 风险分级 | `RiskLevel` 三级：Safe 🟢 / Caution 🟡 / Dangerous 🔴 |
-| 删除策略 | 优先回收站（`SHFileOperation` 可撤销），失败时永久删除兜底（`AllowPermanentFallback`） |
+| 删除策略 | **只走回收站语义**：`SHFileOperation(FOF_ALLOWUNDO)` 可撤销；无法回收（过大/回收站关闭/无回收站）时由 Windows 弹窗确认（`FOF_WANTNUKEWARNING`），用户明确同意才会永久删除，取消或其它失败都跳过并写入报告；清理器不再自动永久删除兜底 |
 | 规则来源 | 全部硬编码在 C# 类中（`CollectRoots` / `MatchesFile` 覆写） |
 
 ### 1.3 痛点分析
@@ -50,7 +50,7 @@ DiskAnalyzer（磁盘空间分析器）是基于 Avalonia 12.0.1（.NET 10 / Win
 ### 2.2 设计原则
 
 1. **路径型清理走规则引擎**；P/Invoke（回收站）、注册表（卸载残留）类特殊清理器保留代码实现。
-2. **删除策略不变**：优先回收站；Safe 级可永久删除兜底，Caution/Dangerous 级回收失败时跳过而非永久删除。
+2. **删除策略（审查后收紧）**：优先回收站；无法回收时由 Windows 系统弹窗让用户确认是否永久删除（取消即不删）；其余失败（被占用/权限不足/路径过长）一律跳过并写入报告，清理器不自行永久删除。`allowPermanentFallback` 字段保留用于兼容已有规则 JSON，但当前不再触发自动永久删除。
 3. **规则引擎可测试**：纯逻辑（glob 匹配、校验、加载）用临时目录单测，不依赖真实文件系统。
 4. **UI 线程模型不变**：后台扫描、UI 线程发布，现有 `DispatcherTimer` 泵式更新继续沿用。
 5. **v1 不做插件热加载、不做任意代码执行**，控制安全面与实现成本。
@@ -210,7 +210,7 @@ Filter 在定位到的目录内递归筛选文件**。职责清晰，实现可�
 | `CollectRoots()` | 展开每条 `LocationRule`：环境变量替换 Root + Match 用 `GlobMatcher` 枚举匹配目录 |
 | `MatchesFile()` | 应用 `Filter`：扩展名 / 前缀 / 模式 / 最小年龄 / 最小大小 |
 | `DeleteRootItself` | 直接来自 `LocationRule.DeleteRootItself` |
-| `AllowPermanentFallback` | 来自 `CleanRule.AllowPermanentFallback`（默认：Safe=true，Caution/Dangerous=false） |
+| `AllowPermanentFallback` | 来自 `CleanRule.AllowPermanentFallback`（默认：Safe=true，Caution/Dangerous=false）；**当前仅保留兼容，不再用于自动永久删除兜底** |
 | `Risk / RequiresElevation / Name / Description` | 直接来自规则字段 |
 | `Items / ReclaimableSize` | 继承基类实现，无需改动 |
 
