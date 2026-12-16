@@ -120,6 +120,7 @@ public class ShellInteractionTests
         filter.Invoke(vm, new object[] { "te" });
 
         Assert.Equal("匹配 1 项", vm.FilterSummary);
+        Assert.Equal(new[] { "tests" }, vm.VisibleItems.Select(c => c.Name).ToArray());
         Assert.False(root.Children.Single(c => c.Name == "bin").IsFilterMatch);
         Assert.True(root.Children.Single(c => c.Name == "tests").IsFilterMatch);
         Assert.False(root.Children.Single(c => c.Name == "docs").IsFilterMatch);
@@ -127,9 +128,11 @@ public class ShellInteractionTests
         filter.Invoke(vm, new object[] { "zzz" });
         Assert.True(vm.IsFilterNoMatch);
         Assert.Equal("没有匹配的项目", vm.FilterSummary);
+        Assert.Empty(vm.VisibleItems);
 
         filter.Invoke(vm, new object[] { "" });
         Assert.All(root.Children, c => Assert.True(c.IsFilterMatch));
+        Assert.Equal(root.Children.Count, vm.VisibleItems.Count);
         Assert.False(vm.HasFilterSummary);
     }
 
@@ -322,6 +325,7 @@ public class ShellInteractionTests
         Assert.Equal(2, vm.TotalFiles);                 // deep.bin removed; a.bin + keep.bin remain
         Assert.Equal("没有匹配的项目", vm.FilterSummary); // filter state re-evaluated after removal
         Assert.True(vm.IsFilterNoMatch);
+        Assert.Empty(vm.VisibleItems);
         Assert.True(vm.ScanTick > tickBefore);          // treemap repaint / stale drill-state reset
         Assert.Equal(1, docs.RecursiveFileCount);
 

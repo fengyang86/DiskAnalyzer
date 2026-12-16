@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Models.Cleaning;
 using DiskAnalyzer.Services;
 using DiskAnalyzer.Services.Cleaning;
@@ -21,13 +22,16 @@ public sealed class FailedItem
 /// <summary>报告页中按失败原因归类后的卡片数据（同一原因聚合展示）。</summary>
 public sealed class FailureGroup
 {
+    // 归类标识（不本地化）：仅用于逻辑比较/分组；界面显示用 CategoryText。
     public const string MissingCategory = "已不存在";
     public const string BlockedCategory = "可能被占用或权限不足";
 
     public required string Category { get; init; }
+    /// <summary>本地化后的归类显示名（XAML 绑定用；Category 保持不随语言变化，供 IsMissing/IsBlocked 比较）。</summary>
+    public string CategoryText => Loc.T(Category);
     public required IReadOnlyList<string> Paths { get; init; }
     public int Count => Paths.Count;
-    public string CountText => $"{Count} 项";
+    public string CountText => Loc.F("{0} 项", Count);
 
     /// <summary>清理时路径已不存在（通常无需处理）。</summary>
     public bool IsMissing => Category == MissingCategory;
@@ -36,8 +40,8 @@ public sealed class FailureGroup
     public bool IsBlocked => !IsMissing;
 
     public string Hint => IsMissing
-        ? "这些路径在清理时已不存在，通常无需处理。"
-        : "可能被其他程序占用或权限不足；可关闭相关程序后重试，或以管理员身份重启。";
+        ? Loc.T("这些路径在清理时已不存在，通常无需处理。")
+        : Loc.T("可能被其他程序占用或权限不足；可关闭相关程序后重试，或以管理员身份重启。");
 }
 
 /// <summary>清理完成后报告：释放统计、失败明细（归类）、失败项重试。</summary>
@@ -61,13 +65,13 @@ public partial class CleaningReportViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<FailureGroup> FailureGroups { get; private set; } = Array.Empty<FailureGroup>();
 
-    public string FailedCountText => $"{FailedCount} 项";
+    public string FailedCountText => Loc.F("{0} 项", FailedCount);
     public string CompletedAtText => _completedAtText;
 
     /// <summary>标题下方的一句话结论（随重试结果变化）。</summary>
     public string HeaderSubtitle => HasFailures
-        ? $"已处理 {Processed:N0} 项，{FailedCount:N0} 项未能清理，可查看下方明细并重试。"
-        : $"已处理 {Processed:N0} 项，所有项目均已处理完成。";
+        ? Loc.F("已处理 {0:N0} 项，{1:N0} 项未能清理，可查看下方明细并重试。", Processed, FailedCount)
+        : Loc.F("已处理 {0:N0} 项，所有项目均已处理完成。", Processed);
 
     [ObservableProperty] private string _retryStatus = "";
 
@@ -196,19 +200,22 @@ public partial class CleaningReportViewModel : ObservableObject
         OnPropertyChanged(nameof(FailedCountText));
         OnPropertyChanged(nameof(HeaderSubtitle));
 
-        var freedText = ok > 0 ? $"，释放 {SizeFormatter.Format(retryFreed)}" : "";
-        var missingText = missing > 0 ? $"，{missing} 项已不存在（已从列表移除）" : "";
+        var freedText = ok > 0 ? Loc.F("，释放 {0}", SizeFormatter.Format(retryFreed)) : "";
+        var missingText = missing > 0 ? Loc.F("，{0} 项已不存在（已从列表移除）", missing) : "";
         var status = ok > 0
-            ? $"重试成功 {ok} 项{freedText}" + (fail > 0 ? $"，仍有 {fail} 项失败（可能仍被占用）" : "") + missingText
+            ? Loc.F("重试成功 {0} 项", ok)
+              + freedText
+              + (fail > 0 ? Loc.F("，仍有 {0} 项失败（可能仍被占用）", fail) : "")
+              + missingText
             : fail > 0
-                ? $"重试未成功，{fail} 项仍失败（可能仍被占用）" + missingText
+                ? Loc.F("重试未成功，{0} 项仍失败（可能仍被占用）", fail) + missingText
                 : missing > 0 && needElevation == 0
-                    ? $"剩余 {missing} 项已不存在（通常无需处理），已从失败列表移除。"
+                    ? Loc.F("剩余 {0} 项已不存在（通常无需处理），已从失败列表移除。", missing)
                 : needElevation > 0
-                    ? "剩余失败项需以管理员身份重启后重试。"
-                    : "没有可重试的项。";
+                    ? Loc.T("剩余失败项需以管理员身份重启后重试。")
+                    : Loc.T("没有可重试的项。");
         if (needElevation > 0 && (ok > 0 || fail > 0))
-            status += $"；另有 {needElevation} 项需以管理员身份重启后重试";
+            status += Loc.F("；另有 {0} 项需以管理员身份重启后重试", needElevation);
         RetryStatus = status;
     }
 }

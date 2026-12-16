@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Services;
 using ModelContextProtocol.Server;
 
@@ -33,17 +34,17 @@ public static class DiskTools
         if (result is null) return error!;
 
         var sb = new StringBuilder();
-        sb.AppendLine("## 磁盘分析：" + result.Path);
-        sb.AppendLine("- 总计：" + SizeFormatter.Format(result.TotalBytes));
-        sb.AppendLine("- 文件数：" + result.FileCount.ToString("N0"));
-        sb.AppendLine("- 文件夹数：" + result.DirectoryCount.ToString("N0"));
+        sb.AppendLine(Loc.F("## 磁盘分析：{0}", result.Path));
+        sb.AppendLine(Loc.F("- 总计：{0}", SizeFormatter.Format(result.TotalBytes)));
+        sb.AppendLine(Loc.F("- 文件数：{0}", result.FileCount.ToString("N0")));
+        sb.AppendLine(Loc.F("- 文件夹数：{0}", result.DirectoryCount.ToString("N0")));
         sb.AppendLine();
-        sb.AppendLine("### 占用最大的 " + result.TopDirectories.Count + " 个子目录");
+        sb.AppendLine(Loc.F("### 占用最大的 {0} 个子目录", result.TopDirectories.Count));
         var rank = 1;
         foreach (var d in result.TopDirectories)
         {
-            sb.AppendLine(rank++ + ". " + d.Path + " — " + SizeFormatter.Format(d.Size)
-                + "（" + d.Percent.ToString("0.0") + "%）");
+            sb.AppendLine(Loc.F("{0}. {1} — {2}（{3}%）", rank++, d.Path, SizeFormatter.Format(d.Size),
+                d.Percent.ToString("0.0")));
         }
         return sb.ToString();
     }
@@ -57,9 +58,9 @@ public static class DiskTools
         var (rules, loadErrors) = DiskOperations.ListRules(category);
 
         var sb = new StringBuilder();
-        sb.AppendLine("## 清理规则库（共 " + rules.Count + " 条）");
+        sb.AppendLine(Loc.F("## 清理规则库（共 {0} 条）", rules.Count));
         if (loadErrors.Count > 0)
-            sb.AppendLine("⚠ 有 " + loadErrors.Count + " 条规则加载失败");
+            sb.AppendLine(Loc.F("⚠ 有 {0} 条规则加载失败", loadErrors.Count));
 
         foreach (var group in rules.GroupBy(r => r.Category))
         {
@@ -67,11 +68,11 @@ public static class DiskTools
             sb.AppendLine("### " + group.First().CategoryIcon + " " + group.First().CategoryName);
             foreach (var r in group.OrderBy(x => x.Id))
             {
-                sb.AppendLine("- **" + r.Name + "** (" + r.Id + ") — 风险：" + r.Risk + "｜" + r.TrustBadge);
-                sb.AppendLine("  - 软件：" + (string.IsNullOrEmpty(r.AppName) ? "—" : r.AppName));
-                sb.AppendLine("  - 说明：" + r.Description);
+                sb.AppendLine(Loc.F("- **{0}** ({1}) — 风险：{2}｜{3}", r.Name, r.Id, r.Risk, r.TrustBadge));
+                sb.AppendLine(Loc.F("  - 软件：{0}", string.IsNullOrEmpty(r.AppName) ? "—" : r.AppName));
+                sb.AppendLine(Loc.F("  - 说明：{0}", r.Description));
                 if (r.After.Length > 0)
-                    sb.AppendLine("  - 清理后：" + r.After);
+                    sb.AppendLine(Loc.F("  - 清理后：{0}", r.After));
             }
         }
         return sb.ToString();
@@ -88,20 +89,20 @@ public static class DiskTools
         if (result is null) return error!;
 
         var sb = new StringBuilder();
-        sb.AppendLine("## 垃圾扫描结果：可释放 " + SizeFormatter.Format(result.TotalBytes));
+        sb.AppendLine(Loc.F("## 垃圾扫描结果：可释放 {0}", SizeFormatter.Format(result.TotalBytes)));
         sb.AppendLine();
         foreach (var c in result.Entries)
         {
-            sb.AppendLine("- **" + c.Name + "** — " + SizeFormatter.Format(c.ReclaimableBytes)
-                + "（" + c.ItemCount + " 项）" + c.TrustBadge);
+            sb.AppendLine(Loc.F("- **{0}** — {1}（{2} 项）{3}", c.Name,
+                SizeFormatter.Format(c.ReclaimableBytes), c.ItemCount, c.TrustBadge));
             foreach (var item in c.TopItems)
                 sb.AppendLine("  - " + SizeFormatter.Format(item.Size) + "  " + item.Path);
             if (c.ItemCount > c.TopItems.Count)
-                sb.AppendLine("  - … 另有 " + (c.ItemCount - c.TopItems.Count) + " 项");
+                sb.AppendLine(Loc.F("  - … 另有 {0} 项", c.ItemCount - c.TopItems.Count));
         }
-        if (result.TotalBytes <= 0) sb.AppendLine("没有发现可清理的内容。");
+        if (result.TotalBytes <= 0) sb.AppendLine(Loc.T("没有发现可清理的内容。"));
         sb.AppendLine();
-        sb.AppendLine("> 未删除任何文件。如需清理请调用 CleanGarbage 并显式传 confirm=true（默认进回收站，可撤销）。");
+        sb.AppendLine(Loc.T("> 未删除任何文件。如需清理请调用 CleanGarbage 并显式传 confirm=true（默认进回收站，可撤销）。"));
         return sb.ToString();
     }
 
@@ -119,23 +120,23 @@ public static class DiskTools
         if (!confirm)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("## 待清理预览（共 " + SizeFormatter.Format(preview!.TotalBytes) + "）");
+            sb.AppendLine(Loc.F("## 待清理预览（共 {0}）", SizeFormatter.Format(preview!.TotalBytes)));
             foreach (var t in preview.Entries)
-                sb.AppendLine("- " + t.Name + "：" + SizeFormatter.Format(t.ReclaimableBytes));
+                sb.AppendLine(Loc.F("- {0}：{1}", t.Name, SizeFormatter.Format(t.ReclaimableBytes)));
             sb.AppendLine();
-            sb.AppendLine("⚠ 未执行任何删除。请向用户确认后再以 confirm=true 调用。");
+            sb.AppendLine(Loc.T("⚠ 未执行任何删除。请向用户确认后再以 confirm=true 调用。"));
             return sb.ToString();
         }
 
         var outSb = new StringBuilder();
-        outSb.AppendLine("## 清理完成");
-        outSb.AppendLine("- 释放：" + SizeFormatter.Format(result!.BytesFreed));
-        outSb.AppendLine("- 成功处理：" + result.ItemsProcessed + " 项");
-        outSb.AppendLine("- 失败：" + result.ItemsFailed + " 项");
+        outSb.AppendLine(Loc.T("## 清理完成"));
+        outSb.AppendLine(Loc.F("- 释放：{0}", SizeFormatter.Format(result!.BytesFreed)));
+        outSb.AppendLine(Loc.F("- 成功处理：{0} 项", result.ItemsProcessed));
+        outSb.AppendLine(Loc.F("- 失败：{0} 项", result.ItemsFailed));
         if (result.FailedPaths.Count > 0)
         {
             outSb.AppendLine();
-            outSb.AppendLine("失败项（多为被占用或权限不足）：");
+            outSb.AppendLine(Loc.T("失败项（多为被占用或权限不足）："));
             foreach (var p in result.FailedPaths.Take(10)) outSb.AppendLine("- " + p);
         }
         return outSb.ToString();

@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Enumeration;
 using System.Threading;
 using System.Threading.Tasks;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Models.Cleaning;
 using DiskAnalyzer.Services.Cleaning.Rules;
 
@@ -168,7 +169,7 @@ public abstract class CleanerBase : ICleaner
                     {
                         failed++;
                         failedPaths.Add(item.Path);
-                        errors.Add($"跳过(被占用、已取消或权限不足): {item.Path}");
+                        errors.Add(Loc.F("跳过(被占用、已取消或权限不足): {0}", item.Path));
                     }
                 }
                 catch (OperationCanceledException) { throw; }

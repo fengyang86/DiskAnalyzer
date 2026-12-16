@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Linq;
 using DiskAnalyzer.Cli;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Mcp;
 
 namespace DiskAnalyzer;
@@ -15,6 +16,9 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Resolve the UI language before any CLI / MCP / GUI text is produced.
+        Loc.Initialize();
+
         // MCP 模式：以 stdio 提供磁盘能力给 AI 客户端（无 UI）。
         if (args.Any(a => string.Equals(a, "--mcp", StringComparison.OrdinalIgnoreCase)))
         {

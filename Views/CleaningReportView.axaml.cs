@@ -1,9 +1,11 @@
 using System;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Services;
 using DiskAnalyzer.ViewModels;
 
@@ -20,6 +22,23 @@ public partial class CleaningReportView : Window
     public CleaningReportView(CleaningReportViewModel vm) : this()
     {
         DataContext = vm;
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        // Clamp the report dialog to the current screen's working area (high-DPI/small screens).
+        try
+        {
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            if (screen is null) return;
+            var scaling = screen.Scaling > 0 ? screen.Scaling : 1.0;
+            var maxW = Math.Max(MinWidth, screen.WorkingArea.Width / scaling - 40);
+            var maxH = Math.Max(MinHeight, screen.WorkingArea.Height / scaling - 40);
+            Width = Math.Min(Width, maxW);
+            Height = Math.Min(Height, maxH);
+        }
+        catch { /* best effort */ }
     }
 
     /// <summary>Esc 关闭报告窗口。</summary>
@@ -52,10 +71,10 @@ public partial class CleaningReportView : Window
         }
 
         button.Classes.Add("copied");
-        ToolTip.SetTip(button, "已复制");
+        ToolTip.SetTip(button, Loc.T("已复制"));
         await Task.Delay(1200);
         button.Classes.Remove("copied");
-        ToolTip.SetTip(button, "复制路径");
+        ToolTip.SetTip(button, Loc.T("复制路径"));
     }
 
     private void OnRestartElevated(object? sender, RoutedEventArgs e)

@@ -129,6 +129,109 @@ public class FileLockDetectorTests : IDisposable
         File.WriteAllText(f, "x");
         Assert.False(FileLockDetector.IsLocked(f));
     }
+
+    [Fact]
+    public void DetectLocked_FindsWriterHeldFileThatDeniesDelete()
+    {
+        // A writer holding FileShare.Read allows readers (the old read-open probe said
+        // "not locked") but denies Delete — the cleanup would fail. The delete-access probe
+        // (and sharing/lock classification) must report it as Locked.
+        var writerLocked = Path.Combine(_dir, "writer-lock.tmp");
+        var free = Path.Combine(_dir, "writer-free.tmp");
+        File.WriteAllText(writerLocked, "x");
+        File.WriteAllText(free, "y");
+
+        using (var hold = new FileStream(writerLocked, FileMode.Open, FileAccess.Write, FileShare.Read))
+        {
+            using (var readable = new FileStream(writerLocked, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                // old probe would succeed here:
+                Assert.True(readable.CanRead);
+            }
+            Assert.Equal(FileLockState.Locked, FileLockDetector.Probe(writerLocked));
+            Assert.True(FileLockDetector.IsLocked(writerLocked));
+
+            var cleaner = new StubCleaner("stub", new[]
+            {
+                new CleanItem { Path = writerLocked, Size = 1 },
+                new CleanItem { Path = free, Size = 1 },
+            });
+            var found = FileLockDetector.DetectLocked(new[] { cleaner });
+            Assert.Contains(writerLocked, found);
+            Assert.DoesNotContain(free, found);
+        }
+
+        // Once the handle is closed, the same probe reports Free.
+        Assert.Equal(FileLockState.Free, FileLockDetector.Probe(writerLocked));
+        Assert.False(FileLockDetector.IsLocked(writerLocked));
+    }
+
+    [Fact]
+    public void Probe_MissingFile_IsNotFoundNotLocked()
+    {
+        var missing = Path.Combine(_dir, "missing-" + Guid.NewGuid().ToString("N") + ".tmp");
+        Assert.Equal(FileLockState.NotFound, FileLockDetector.Probe(missing));
+        Assert.False(FileLockDetector.IsLocked(missing));
+    }
+
+    [Fact]
+    public async Task DetectLockedAsync_FindsExclusiveLock_OnBackgroundThread()
+    {
+        var locked = Path.Combine(_dir, "async-lock.tmp");
+        File.WriteAllText(locked, "x");
+        using var hold = new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var cleaner = new StubCleaner("stub", new[] { new CleanItem { Path = locked, Size = 1 } });
+        var found = await FileLockDetector.DetectLockedAsync(new[] { cleaner });
+        Assert.Contains(locked, found);
+    }
+
+    [Fact]
+    public async Task ConfirmViewModel_DetectsLockedFilesAsynchronously_AndDoesNotBlockConstruction()
+    {
+        var locked = Path.Combine(_dir, "confirm-lock.tmp");
+        File.WriteAllText(locked, "x");
+        using var hold = new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var cleaner = new StubCleaner("stub", new[]
+        {
+            new CleanItem { Path = locked, Size = 1 },
+            new CleanItem { Path = Path.Combine(_dir, "other.tmp"), Size = 2 },
+        });
+
+        var vm = new CleanConfirmViewModel(new[] { cleaner });
+        // Construction returns immediately; probe runs in the background.
+        Assert.NotNull(vm.LockDetectionTask);
+        await vm.LockDetectionTask;
+
+        Assert.False(vm.IsDetectingLocks);
+        Assert.Equal(1, vm.LockedCount);
+        Assert.True(vm.HasLockedFiles);
+        Assert.Contains(locked, vm.LockedHint);
+        Assert.True(vm.CanConfirm); // lock hint is advisory only, never blocks confirmation
+    }
+
+    [Fact]
+    public void SelectSamples_IsFairAcrossCleaners_AndCoversLargestAndSpreadItems()
+    {
+        var many = Enumerable.Range(0, 500)
+            .Select(i => new CleanItem { Path = $@"C:\fake\a{i:D3}.tmp", Size = i + 1 })
+            .ToList();
+        var big = new StubCleaner("big", many);
+        var small = new StubCleaner("small", new[] { new CleanItem { Path = @"C:\fake\b.tmp", Size = 5 } });
+
+        var samples = FileLockDetector.SelectSamples(new ICleaner[] { big, small }, sampleCap: 20);
+
+        Assert.Equal(20, samples.Count);
+        Assert.Equal(20, samples.Select(s => s.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        // Every cleaner with findings gets representation, even though the first has 500 items.
+        Assert.Contains(samples, s => s.Path.EndsWith("b.tmp", StringComparison.Ordinal));
+        // Largest candidate is included.
+        Assert.Contains(samples, s => s.Path.EndsWith("a499.tmp", StringComparison.Ordinal));
+        // Not just the first N or top N: medium/small items spread across the list are sampled too.
+        Assert.Contains(samples, s => s.Size is >= 20 and <= 300);
+        // Directories are never sampled.
+        var dirs = new StubCleaner("dirs", new[] { new CleanItem { Path = @"C:\fake\dir", Size = 0, IsDirectory = true } });
+        Assert.Empty(FileLockDetector.SelectSamples(new ICleaner[] { dirs }));
+    }
 }
 
 public class CleanerBaseFailureTests : IDisposable

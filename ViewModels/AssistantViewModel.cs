@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DiskAnalyzer.Services;
 using DiskAnalyzer.Services.Ai;
+using DiskAnalyzer.Localization;
 
 namespace DiskAnalyzer.ViewModels;
 
@@ -86,7 +87,7 @@ public partial class AssistantViewModel : ObservableObject
 
     [ObservableProperty] private string _inputText = "";
     [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private string _busyText = "思考中…";
+    [ObservableProperty] private string _busyText = Loc.T("思考中…");
     [ObservableProperty] private bool _isSettingsOpen;
     [ObservableProperty] private string _endpoint = AiSettings.DefaultEndpoint;
     [ObservableProperty] private string _model = AiSettings.DefaultModel;
@@ -111,8 +112,14 @@ public partial class AssistantViewModel : ObservableObject
 
     /// <summary>当前路径上下文提示文案。</summary>
     public string ContextText => string.IsNullOrWhiteSpace(CurrentPath)
-        ? "未指定当前路径 · 本地体检会自动检查第一个可用磁盘"
-        : "当前路径：" + CurrentPath;
+        ? Loc.T("未指定当前路径 · 本地体检会自动检查第一个可用磁盘")
+        : Loc.F("当前路径：{0}", CurrentPath);
+
+    /// <summary>
+    /// 设置卡片中的 API Key 明文存储提示。放在这里而不是 XAML 标记扩展参数里，
+    /// 是因为文案包含 Windows 路径反斜杠，标记扩展的字符串转义会改变源文 key。
+    /// </summary>
+    public string ApiKeyNotice => Loc.T("注意：API Key 以明文（未加密）保存在本机 %APPDATA%\\DiskAnalyzer\\ai-settings.json，能读取你用户配置目录的程序都可以读到它；请使用专用低额度 Key（或本地模型如 Ollama），不要在共享电脑上保存高权限 Key。Endpoint 为 localhost / 127.0.0.1 时可留空 Key；对话内容会发往你填写的 Endpoint，不经过本应用的任何服务器。");
 
     /// <summary>是否已有可用的模型配置（合法 Endpoint + Model + 有 Key 或本机回环端点）。</summary>
     public bool IsConfigured => BuildSettingsSnapshot().IsConfigured;
@@ -125,7 +132,9 @@ public partial class AssistantViewModel : ObservableObject
     /// 标题栏状态胶囊文案。表单合法 ≠ 已连通：本地不做联网探测，因此只如实显示
     /// “已配置 · 未验证”，首次请求成功/失败后由对话结果体现真实连通性。
     /// </summary>
-    public string StatusPillText => IsConfigured ? $"已配置 {Model.Trim()} · 未验证" : "未配置模型 · 仅本地体检可用";
+    public string StatusPillText => IsConfigured
+        ? Loc.F("已配置 {0} · 未验证", Model.Trim())
+        : Loc.T("未配置模型 · 仅本地体检可用");
 
     public bool HasSettingsStatus => !string.IsNullOrWhiteSpace(SettingsStatus);
 
@@ -144,9 +153,9 @@ public partial class AssistantViewModel : ObservableObject
 
         Suggestions = new List<SuggestionChip>
         {
-            new("C 盘为什么越来越满？", SendSuggestionCommand),
-            new("现在能安全清理什么？", SendSuggestionCommand),
-            new("哪些清理规则是实测验证过的？", SendSuggestionCommand),
+            new(Loc.T("C 盘为什么越来越满？"), SendSuggestionCommand),
+            new(Loc.T("现在能安全清理什么？"), SendSuggestionCommand),
+            new(Loc.T("哪些清理规则是实测验证过的？"), SendSuggestionCommand),
         };
 
         NotifyConfigChanged();
@@ -216,17 +225,17 @@ public partial class AssistantViewModel : ObservableObject
         var snapshot = BuildSettingsSnapshot();
         if (string.IsNullOrWhiteSpace(snapshot.Endpoint))
         {
-            SettingsStatus = "保存失败：Endpoint 不能为空（例如 https://api.deepseek.com 或 http://localhost:11434/v1）。";
+            SettingsStatus = Loc.T("保存失败：Endpoint 不能为空（例如 https://api.deepseek.com 或 http://localhost:11434/v1）。");
             return;
         }
         if (!snapshot.IsEndpointValid)
         {
-            SettingsStatus = "保存失败：Endpoint 需为 http:// 或 https:// 开头的完整地址（例如 https://api.deepseek.com 或 http://localhost:11434/v1）。";
+            SettingsStatus = Loc.T("保存失败：Endpoint 需为 http:// 或 https:// 开头的完整地址（例如 https://api.deepseek.com 或 http://localhost:11434/v1）。");
             return;
         }
         if (string.IsNullOrWhiteSpace(snapshot.Model))
         {
-            SettingsStatus = "保存失败：Model 不能为空（例如 deepseek-chat / gpt-4o-mini / qwen2.5:7b）。";
+            SettingsStatus = Loc.T("保存失败：Model 不能为空（例如 deepseek-chat / gpt-4o-mini / qwen2.5:7b）。");
             return;
         }
 
@@ -237,13 +246,13 @@ public partial class AssistantViewModel : ObservableObject
             Model = snapshot.Model;
             ApiKey = snapshot.ApiKey;
             SettingsStatus = snapshot.IsConfigured
-                ? "已保存到本机（%APPDATA%\\DiskAnalyzer\\ai-settings.json），可以开始提问了。"
-                : "已保存，但还不能发起对话：远程端点需要填写 API Key；使用本地模型可填 http://localhost:11434/v1 并留空 Key。";
+                ? Loc.T("已保存到本机（%APPDATA%\\DiskAnalyzer\\ai-settings.json），可以开始提问了。")
+                : Loc.T("已保存，但还不能发起对话：远程端点需要填写 API Key；使用本地模型可填 http://localhost:11434/v1 并留空 Key。");
             if (snapshot.IsConfigured) IsSettingsOpen = false;
         }
         catch (Exception ex)
         {
-            SettingsStatus = "保存失败：" + ex.Message;
+            SettingsStatus = Loc.F("保存失败：{0}", ex.Message);
         }
     }
 
@@ -260,7 +269,7 @@ public partial class AssistantViewModel : ObservableObject
         if (!IsConfigured)
         {
             IsSettingsOpen = true;
-            AddMessage(ChatMessageRole.System, "尚未配置模型：请先在设置中填写 Endpoint / Model / API Key；只想了解本机概况可以直接点「本地体检」。");
+            AddMessage(ChatMessageRole.System, Loc.T("尚未配置模型：请先在设置中填写 Endpoint / Model / API Key；只想了解本机概况可以直接点「本地体检」。"));
             return;
         }
 
@@ -269,7 +278,7 @@ public partial class AssistantViewModel : ObservableObject
         var token = _cts.Token;
 
         IsBusy = true;
-        BusyText = "思考中…";
+        BusyText = Loc.T("思考中…");
         InputText = "";
         AddMessage(ChatMessageRole.User, text);
         _history.Add(AiChatMessage.User(text));
@@ -288,7 +297,7 @@ public partial class AssistantViewModel : ObservableObject
             if (content.Length == 0)
             {
                 RemovePendingUserFromHistory();
-                AddMessage(ChatMessageRole.Assistant, "模型没有返回文字说明，请换个问法再试；也可以先点右上角「本地体检」查看本机概况。");
+                AddMessage(ChatMessageRole.Assistant, Loc.T("模型没有返回文字说明，请换个问法再试；也可以先点右上角「本地体检」查看本机概况。"));
             }
             else
             {
@@ -299,19 +308,19 @@ public partial class AssistantViewModel : ObservableObject
         catch (OperationCanceledException)
         {
             RemovePendingUserFromHistory();
-            AddMessage(ChatMessageRole.System, "已取消本次提问。");
+            AddMessage(ChatMessageRole.System, Loc.T("已取消本次提问。"));
         }
         catch (AiChatException ex)
         {
             RemovePendingUserFromHistory();
             AddMessage(ChatMessageRole.Error,
-                string.IsNullOrWhiteSpace(ex.Message) ? "AI 请求失败，请稍后再试。" : ex.Message);
+                string.IsNullOrWhiteSpace(ex.Message) ? Loc.T("AI 请求失败，请稍后再试。") : ex.Message);
         }
         catch (Exception ex)
         {
             RemovePendingUserFromHistory();
             AddMessage(ChatMessageRole.Error,
-                "发生未预期的错误：" + ex.Message + "。可以先用「本地体检」，或检查设置后重试。");
+                Loc.F("发生未预期的错误：{0}。可以先用「本地体检」，或检查设置后重试。", ex.Message));
         }
         finally
         {
@@ -337,7 +346,7 @@ public partial class AssistantViewModel : ObservableObject
         if (!IsConfigured)
         {
             IsSettingsOpen = true;
-            SettingsStatus = "填写 Endpoint / Model / API Key 并保存后即可提问；也可以直接使用「本地体检」。";
+            SettingsStatus = Loc.T("填写 Endpoint / Model / API Key 并保存后即可提问；也可以直接使用「本地体检」。");
             return;
         }
         if (SendCommand.CanExecute(null)) SendCommand.Execute(null);
@@ -372,7 +381,7 @@ public partial class AssistantViewModel : ObservableObject
         var token = _cts.Token;
 
         IsBusy = true;
-        BusyText = "正在本地体检（分析目录占用 + 扫描可清理项）…";
+        BusyText = Loc.T("正在本地体检（分析目录占用 + 扫描可清理项）…");
 
         try
         {
@@ -385,18 +394,18 @@ public partial class AssistantViewModel : ObservableObject
             }, token);
 
             var report = LocalHealthReport.Build(path, analysis, analysisError, scan, scanError, usedFallback);
-            AddMessage(ChatMessageRole.Assistant, report, "本地体检");
+            AddMessage(ChatMessageRole.Assistant, report, Loc.T("本地体检"));
             // 把体检摘要放进上下文：用户追问时模型可以直接引用这些本机事实，减少重复扫描。
             _history.Add(AiChatMessage.Assistant(report));
         }
         catch (OperationCanceledException)
         {
-            AddMessage(ChatMessageRole.System, "本地体检已取消。");
+            AddMessage(ChatMessageRole.System, Loc.T("本地体检已取消。"));
         }
         catch (Exception ex)
         {
             AddMessage(ChatMessageRole.Error,
-                "本地体检失败：" + ex.Message + "。请稍后重试，或检查目录是否可访问。");
+                Loc.F("本地体检失败：{0}。请稍后重试，或检查目录是否可访问。", ex.Message));
         }
         finally
         {
@@ -458,7 +467,7 @@ public partial class AssistantViewModel : ObservableObject
 
     private static string FormatToolTrace(AiToolTrace trace)
     {
-        var suffix = trace.IsError ? "（失败）" : "";
+        var suffix = trace.IsError ? Loc.T("（失败）") : "";
         return $"{trace.Name} · {trace.ArgumentsSummary} → {trace.ResultSummary}{suffix}";
     }
 }

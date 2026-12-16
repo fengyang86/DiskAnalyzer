@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Models.Cleaning;
 using DiskAnalyzer.Services;
 using DiskAnalyzer.Services.Cleaning;
@@ -34,13 +36,13 @@ public sealed class ConfirmRow
     };
     public string RiskText => Cleaner.Risk switch
     {
-        RiskLevel.Safe => "安全",
-        RiskLevel.Caution => "谨慎",
-        _ => "危险",
+        RiskLevel.Safe => Loc.T("安全"),
+        RiskLevel.Caution => Loc.T("谨慎"),
+        _ => Loc.T("危险"),
     };
     public string ReclaimableText => Reclaimable > 0 ? SizeFormatter.Format(Reclaimable) : "—";
     public bool RequiresElevation => Cleaner.RequiresElevation;
-    public string RequiresElevationText => RequiresElevation ? "（需管理员权限）" : "";
+    public string RequiresElevationText => RequiresElevation ? Loc.T("（需管理员权限）") : "";
 
     public string After => Cleaner.Impact?.After ?? "";
     public IReadOnlyList<string> Warnings => Cleaner.Impact?.Warnings ?? new List<string>();
@@ -64,7 +66,7 @@ public sealed class ConfirmRow
 
     /// <summary>该清理类目匹配到的条目总数（回收站等系统清理器可能为 0）。</summary>
     public int ItemCount => Cleaner.Items.Count;
-    public string ItemCountText => $"{ItemCount:N0} 项";
+    public string ItemCountText => Loc.F("{0:N0} 项", ItemCount);
 
     public ConfirmRow(ICleaner cleaner)
     {
@@ -79,7 +81,7 @@ public sealed class ConfirmRow
         TopItems = items;
 
         var remaining = cleaner.Items.Count - TopPreviewCount;
-        MoreText = remaining > 0 ? $"… 另有 {remaining:N0} 项" : "";
+        MoreText = remaining > 0 ? Loc.F("… 另有 {0:N0} 项", remaining) : "";
     }
 }
 
@@ -93,9 +95,16 @@ public sealed partial class CleanConfirmViewModel : ObservableObject
     public long TotalReclaimable { get; }
     public string TotalReclaimableText => SizeFormatter.Format(TotalReclaimable);
     public bool HasDangerous { get; }
-    public int LockedCount { get; }
+
+    /// <summary>可能被占用或权限不足的文件数（由后台探测填充；初始为 0）。</summary>
+    [ObservableProperty] private int _lockedCount;
+    [ObservableProperty] private bool _isDetectingLocks = true;
+    [ObservableProperty] private string _lockedHint = "";
     public bool HasLockedFiles => LockedCount > 0;
-    public string LockedHint { get; }
+    partial void OnLockedCountChanged(int value) => OnPropertyChanged(nameof(HasLockedFiles));
+
+    /// <summary>后台占用探测任务；测试/调用方可以 await（对话框本身不等待它）。</summary>
+    public Task LockDetectionTask { get; }
 
     /// <summary>风险分布（安全 / 谨慎 / 危险 的类目数），用于顶部摘要标签。</summary>
     public int SafeCount { get; }
@@ -103,13 +112,13 @@ public sealed partial class CleanConfirmViewModel : ObservableObject
     public int DangerousCount { get; }
     public bool HasSafe => SafeCount > 0;
     public bool HasCaution => CautionCount > 0;
-    public string SafeSummary => $"安全 {SafeCount}";
-    public string CautionSummary => $"谨慎 {CautionCount}";
-    public string DangerousSummary => $"危险 {DangerousCount}";
+    public string SafeSummary => Loc.F("安全 {0}", SafeCount);
+    public string CautionSummary => Loc.F("谨慎 {0}", CautionCount);
+    public string DangerousSummary => Loc.F("危险 {0}", DangerousCount);
     public int RowCount => Rows.Count;
-    public string RowCountText => $"共 {RowCount} 类";
+    public string RowCountText => Loc.F("共 {0} 类", RowCount);
 
-    public string RiskSummary => $"安全 {SafeCount} · 谨慎 {CautionCount} · 危险 {DangerousCount}";
+    public string RiskSummary => Loc.F("安全 {0} · 谨慎 {1} · 危险 {2}", SafeCount, CautionCount, DangerousCount);
 
     [ObservableProperty] private bool _acknowledgeRisk;
 
@@ -140,10 +149,31 @@ public sealed partial class CleanConfirmViewModel : ObservableObject
         DangerousCount = dangerous;
         HasDangerous = dangerous > 0;
 
-        var locked = FileLockDetector.DetectLocked(selected);
-        LockedCount = locked.Count;
-        LockedHint = locked.Count > 0
-            ? $"检测到 {locked.Count:N0} 个文件可能被占用（如：{string.Join("；", locked.Take(2))}）。建议先关闭相关应用后再清理。"
-            : "";
+        // 占用探测放到后台线程：确认页先立即弹出，不会被慢盘/网络路径或大量文件打开卡住 UI。
+        LockDetectionTask = DetectLocksAsync(selected);
+    }
+
+    private async Task DetectLocksAsync(IReadOnlyList<ICleaner> selected)
+    {
+        try
+        {
+            // 在 UI 线程上快照候选（只读 Items），实际打开文件/探测全部在后台线程进行。
+            var samples = FileLockDetector.SelectSamples(selected);
+            var blocked = await Task.Run(() => FileLockDetector.ProbeSamples(samples)).ConfigureAwait(true);
+            LockedCount = blocked.Count;
+            LockedHint = blocked.Count > 0
+                ? Loc.F("检测到 {0:N0} 个文件可能被占用或权限不足（如：{1}）。建议先关闭相关应用后再清理；清理时被占用/权限不足的项会被跳过并写入报告。",
+                    blocked.Count, string.Join(Loc.T("；"), blocked.Take(2)))
+                : "";
+        }
+        catch (Exception ex)
+        {
+            // 探测只是提示，失败不能影响确认/清理流程。
+            LockedHint = Loc.F("占用检测未能完成（{0}）；不影响清理，失败项会在报告中列出。", ex.Message);
+        }
+        finally
+        {
+            IsDetectingLocks = false;
+        }
     }
 }

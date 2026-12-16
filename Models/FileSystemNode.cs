@@ -6,6 +6,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Avalonia.Media;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Services;
 
 namespace DiskAnalyzer.Models;
@@ -152,7 +153,7 @@ public sealed class FileSystemNode : INotifyPropertyChanged
     public bool IsFolderNode => Kind == NodeKind.Directory;
     public bool IsDrive => Kind == NodeKind.Drive;
     public string SizeText => SizeFormatter.Format(Size);
-    public string FileCountText => FileCount > 0 ? $"{FileCount:N0} 个文件" : "";
+    public string FileCountText => FileCount > 0 ? Loc.F("{0:N0} 个文件", FileCount) : "";
     public string PercentText => $"{PercentOfRoot:0.0}%";
 
     public string Extension => Kind == NodeKind.File
@@ -161,15 +162,19 @@ public sealed class FileSystemNode : INotifyPropertyChanged
 
     /// <summary>Type column text: "文件夹" for directories, extension (or "文件") for files.</summary>
     public string TypeText => Kind != NodeKind.File
-        ? (IsAccessDenied ? "无权限" : "文件夹")
+        ? (IsAccessDenied ? Loc.T("无权限") : Loc.T("文件夹"))
         : IsSummary
-            ? "已折叠"
-            : (Extension.Length > 0 ? Extension : "文件");
+            ? Loc.T("已折叠")
+            : (Extension.Length > 0 ? Extension : Loc.T("文件"));
 
     /// <summary>Tooltip for the row: real items show their full path; summary rows explain themselves.</summary>
     public string TooltipText => IsSummary
-        ? "已折叠的条目汇总（不指向具体文件，仅展示最大的 200 项）；筛选只作用于当前显示的条目，全部内容请在资源管理器中查看"
+        ? Loc.T("已折叠的条目汇总（不指向具体文件，仅展示最大的 200 项）；筛选只作用于当前显示的条目，全部内容请在资源管理器中查看")
         : FullPath;
+
+    /// <summary>Accessible name for the row (used by ListBoxItem automation / screen readers).</summary>
+    public string AccessibilityText => $"{Name}, {TypeText}, {SizeText}";
+    public override string ToString() => AccessibilityText;
 
     public string LastModifiedText =>
         LastModified == default ? "" : LastModified.ToString("yyyy-MM-dd HH:mm");

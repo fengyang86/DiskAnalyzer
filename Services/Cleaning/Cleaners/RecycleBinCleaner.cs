@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Models.Cleaning;
 using DiskAnalyzer.Services.Cleaning.Rules;
 
@@ -16,15 +17,15 @@ namespace DiskAnalyzer.Services.Cleaning.Cleaners;
 [SupportedOSPlatform("windows")]
 public sealed class RecycleBinCleaner : ICleaner
 {
-    public string Name => "回收站";
-    public string Description => "清空所有驱动器的回收站。永久删除，不可恢复。";
+    public string Name => Loc.T("回收站");
+    public string Description => Loc.T("清空所有驱动器的回收站。永久删除，不可恢复。");
     public RiskLevel Risk => RiskLevel.Caution;
     public bool RequiresElevation => false;
 
     public ImpactInfo? Impact => new ImpactInfo
     {
-        After = "清空所有驱动器的回收站，释放回收站占用的磁盘空间。",
-        Warnings = new List<string> { "回收站中的文件将被永久删除，不可恢复，请确认不再需要。" },
+        After = Loc.T("清空所有驱动器的回收站，释放回收站占用的磁盘空间。"),
+        Warnings = new List<string> { Loc.T("回收站中的文件将被永久删除，不可恢复，请确认不再需要。") },
         Irreversible = true,
         AffectsRunningApps = false,
     };
@@ -99,7 +100,7 @@ public sealed class RecycleBinCleaner : ICleaner
                 {
                     failed++;
                     failedDrives.Add(drive);
-                    errors.Add($"无法清空 {drive} 的回收站");
+                    errors.Add(Loc.F("无法清空 {0} 的回收站", drive));
                 }
             }
             catch (System.Exception ex)

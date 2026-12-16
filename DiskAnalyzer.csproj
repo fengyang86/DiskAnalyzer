@@ -13,6 +13,7 @@
     <Folder Include="Models\" />
     <AvaloniaResource Include="Assets\**" />
     <EmbeddedResource Include="Services\Cleaning\Rules\Embedded\**\*.json" />
+    <EmbeddedResource Include="Localization\*.json" />
   </ItemGroup>
 
   <!-- 测试工程位于仓库根下：从主工程的默认 glob 中排除，避免把测试文件编译进主程序 -->

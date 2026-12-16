@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Models;
 using Microsoft.Win32.SafeHandles;
 
@@ -156,10 +157,10 @@ public static class MftDiskScanner
         string path, IProgress<MftProgress>? progress, CancellationToken token,
         Comparison<FileSystemNode>? displayOrder = null)
     {
-        if (!OperatingSystem.IsWindows()) return (null, "仅 Windows 支持 MFT 快速扫描");
+        if (!OperatingSystem.IsWindows()) return (null, Loc.T("仅 Windows 支持 MFT 快速扫描"));
         if (!TryResolveLocalPath(path, out var volumeRoot, out var normalizedPath, out var relativePath))
-            return (null, "仅支持本地磁盘（盘符）下的目录");
-        if (!ElevationService.IsRunningAsAdministrator()) return (null, "MFT 快速扫描需要管理员权限");
+            return (null, Loc.T("仅支持本地磁盘（盘符）下的目录"));
+        if (!ElevationService.IsRunningAsAdministrator()) return (null, Loc.T("MFT 快速扫描需要管理员权限"));
 
         return await Task.Run<(MftScanResult? Result, string? Reason)>(() =>
         {
@@ -173,7 +174,7 @@ public static class MftDiskScanner
             }
             catch (UnauthorizedAccessException ex)
             {
-                return (null, "MFT 需要管理员权限：" + ex.Message);
+                return (null, Loc.F("MFT 需要管理员权限：{0}", ex.Message));
             }
             catch (Exception ex)
             {
@@ -199,8 +200,8 @@ public static class MftDiskScanner
         if (handle.IsInvalid)
         {
             var err = Marshal.GetLastWin32Error();
-            if (err == 5) throw new UnauthorizedAccessException("无法打开卷句柄（Win32 错误 5：拒绝访问）");
-            throw new IOException($"无法打开卷句柄（Win32 错误 {err}）");
+            if (err == 5) throw new UnauthorizedAccessException(Loc.T("无法打开卷句柄（Win32 错误 5：拒绝访问）"));
+            throw new IOException(Loc.F("无法打开卷句柄（Win32 错误 {0}）", err));
         }
 
         var volumeDataSize = (uint)Marshal.SizeOf<MftNative.NtfsVolumeData>();
@@ -208,14 +209,14 @@ public static class MftDiskScanner
                 out var vd, volumeDataSize, out _, IntPtr.Zero))
         {
             var err = Marshal.GetLastWin32Error();
-            throw new IOException($"无法读取 NTFS 卷信息（Win32 错误 {err}，该卷可能不是 NTFS）");
+            throw new IOException(Loc.F("无法读取 NTFS 卷信息（Win32 错误 {0}，该卷可能不是 NTFS）", err));
         }
 
         var recordSize = (int)vd.BytesPerFileRecordSegment;
         var cluster = vd.BytesPerCluster;
         var sectorSize = (int)Math.Max(512u, vd.BytesPerSector);
         if (recordSize is not (1024 or 4096) || cluster < 512 || vd.MftStartLcn <= 0)
-            throw new IOException($"不支持的 NTFS 卷参数（record={recordSize}, cluster={cluster}, mftLcn={vd.MftStartLcn}）");
+            throw new IOException(Loc.F("不支持的 NTFS 卷参数（record={0}, cluster={1}, mftLcn={2}）", recordSize, cluster, vd.MftStartLcn));
 
         token.ThrowIfCancellationRequested();
 
@@ -223,19 +224,19 @@ public static class MftDiskScanner
         var record0 = new byte[recordSize];
         ReadVolumeAligned(handle, record0, vd.MftStartLcn * cluster, sectorSize);
         if (!MftRecordParser.TryGetDataRuns(record0, out var runs, out var mftDataSize))
-            throw new IOException("无法解析 $MFT 的 $DATA 数据流（记录格式异常）");
+            throw new IOException(Loc.T("无法解析 $MFT 的 $DATA 数据流（记录格式异常）"));
 
         var totalBytes = mftDataSize;
         if (vd.MftValidDataLength > 0 && vd.MftValidDataLength < totalBytes) totalBytes = vd.MftValidDataLength;
         var totalRecords = totalBytes / recordSize;
-        if (totalRecords <= 0) throw new IOException("MFT 数据流为空");
+        if (totalRecords <= 0) throw new IOException(Loc.T("MFT 数据流为空"));
         long runCapacityBytes = 0;
         foreach (var r in runs) runCapacityBytes += r.ClusterCount * cluster;
         // 若 runlist 覆盖的容量小于 $MFT 的逻辑长度，说明记录 0 的 runlist 被截断/损坏：
         // 继续读取会得到一棵“成功但缺少尾部记录”的树（丢掉所有孤儿文件），因此直接失败
         // 让调用方回退到目录枚举，而不是悄悄返回不完整结果。
         if (runCapacityBytes < totalBytes)
-            throw new IOException($"MFT 数据流不完整：runlist 仅覆盖 {runCapacityBytes:N0} 字节，数据流长度为 {totalBytes:N0} 字节");
+            throw new IOException(Loc.F("MFT 数据流不完整：runlist 仅覆盖 {0:N0} 字节，数据流长度为 {1:N0} 字节", runCapacityBytes, totalBytes));
         var swRead = Stopwatch.StartNew();
 
         var records = new List<MftRecordInfo>((int)Math.Min(totalRecords, 2_000_000));
@@ -262,7 +263,7 @@ public static class MftDiskScanner
             if (run.IsSparse)
             {
                 // $MFT 不应包含稀疏区段；遇到即视为异常，回退目录枚举而不是假装读到零记录。
-                throw new IOException("MFT 数据流包含稀疏区段，无法安全读取");
+                throw new IOException(Loc.T("MFT 数据流包含稀疏区段，无法安全读取"));
             }
 
             var volumeOffset = run.StartLcn * cluster;
@@ -297,7 +298,7 @@ public static class MftDiskScanner
         }
 
         if (recordNumber < totalRecords)
-            throw new IOException($"MFT 读取不完整：仅读取 {recordNumber:N0} / {totalRecords:N0} 条记录");
+            throw new IOException(Loc.F("MFT 读取不完整：仅读取 {0:N0} / {1:N0} 条记录", recordNumber, totalRecords));
         token.ThrowIfCancellationRequested();
         swRead.Stop();
         var attrListPatched = 0;
@@ -312,7 +313,7 @@ public static class MftDiskScanner
 
         var swBuild = Stopwatch.StartNew();
         if (!MftTreeBuilder.TryBuild(records, rootPath, rootLastModified, relativePath, out var built, displayOrder) || built is null)
-            throw new IOException("在 MFT 中找不到目标目录（可能是重解析点或受保护目录）");
+            throw new IOException(Loc.T("在 MFT 中找不到目标目录（可能是重解析点或受保护目录）"));
         swBuild.Stop();
         DebugLog($"build: totalBytes={built.TotalBytes} files={built.FileCount} dirs={built.DirectoryCount} rootChildren={built.Root.Children.Count} rootDirectFiles={built.Root.FileCount} buildMs={swBuild.ElapsedMilliseconds} totalMs={swTotal.ElapsedMilliseconds}");
         if (DebugEnabled)
@@ -609,7 +610,7 @@ public static class MftDiskScanner
         while (read < buffer.Length)
         {
             var n = RandomAccess.Read(handle, buffer.Slice(read), offset + read);
-            if (n <= 0) throw new IOException("读取卷数据时遇到意外结尾");
+            if (n <= 0) throw new IOException(Loc.T("读取卷数据时遇到意外结尾"));
             read += n;
         }
     }

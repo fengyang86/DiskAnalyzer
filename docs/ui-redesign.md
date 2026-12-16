@@ -119,7 +119,7 @@
 - **下钻/回退**：单击目录方块进入；点击头部任意处或返回胶囊回到上级；键盘 `Backspace` / `Esc` / `↑` 在控件获得焦点时回退；可下钻方块右上显示 `›` 提示。
 - **空状态**：雷达扫描环 + 文字「分析完成后，空间方块图会显示在这里」+ 引导去空间分析页；无子项的文件根有独立提示。
 - 渲染优化：squarify 低分配、双精度累加、零值/极小尺寸安全；沿用 `Root` / `Tick` 两个 StyledProperty，扫描期间 200ms 实时刷新。
-- 截图：空状态（中文） · 空状态（English）；有数据/悬停/下钻截图因含本机数据未随仓库发布。
+- 截图：[空状态（中文）](screenshots/23-treemap-zh-1280x680.png) · [空状态（English）](screenshots/33-treemap-en-1280x680.png)；有数据/悬停/下钻截图因含本机数据未随仓库发布。
 
 ### 3.3 垃圾清理（`Views/CleanView.axaml` + `ViewModels/CleanViewModel.cs`）
 
@@ -131,14 +131,14 @@
 - **规则卡片 = CheckBox**：自定义 `RuleCardCheckBoxTheme`，整张卡片可点击勾选（键盘/无障碍可用）；左侧自绘 18px 勾选指示器（选中渐变 + 勾）；风险左侧色条 / 风险胶囊、名称、软件名、描述、可信度胶囊（已实测/待复核/未实测，悬停显示验证日期/环境/验证者）、来源徽标（内置/用户/远程/系统）、需提权徽标；右侧等宽可释放大小（未命中显示 `—`）。卡片右侧独立的展开按钮（不触发勾选）：显示清理影响、注意事项、扫描命中 Top 3 路径；扫描受限的规则显示「扫描受限」胶囊与原因。
 - **扫描逻辑修正**：以前只扫描已勾选项，未勾选规则永远显示 `—`；现在**扫描全部清理器**（与勾选无关），用 `IProgress<(done,total)>` 逐条上报（状态栏「正在扫描 15/33 · npm 缓存」+ 页内进度条），扫描完成后勾选只决定清理哪些。清理完成 → 报告 → 自动重新扫描刷新结果。
 - **健壮性修复（真实运行时发现）**：`user.old.logs` 规则匹配整个 `%LOCALAPPDATA%`，递归枚举遇到 junction（`Application Data`）或受限目录时，旧的延迟枚举异常会中断整次扫描。新增 `SafeEnumeration`（`EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = ReparsePoint }`，迭代内部捕获可预期 IO/权限异常），`CleanerBase`、`RuleBasedCleaner`、`UninstallResidueCleaner` 全部改用；`DiskCleanerService.ScanAsync` 增加**逐清理器异常隔离**：单个清理器失败只记入 `ScanErrors`，其余继续，UI 用琥珀色横幅提示「N 条规则扫描受限」并在对应卡片标注，不再整页空白。取消（`OperationCanceledException`）仍立即中止。
-- 截图：规则库（中文） · 规则库（English） · 紧凑布局；真实扫描结果/展开详情截图因含本机路径未随仓库发布。
+- 截图：[规则库（中文）](screenshots/21-clean-zh-1280x680.png) · [规则库（English）](screenshots/31-clean-en-1280x680.png) · [紧凑布局](screenshots/25-clean-zh-960x580-compact.png)；真实扫描结果/展开详情截图因含本机路径未随仓库发布。
 
 > 注意：完整清理扫描本机约 **30 秒**，其中约 28 秒花在 `旧日志文件` 扫描整个 `%LOCALAPPDATA%`（规则数据本身的设计）；进度会长时间停在「正在扫描 16/33 · 旧日志文件」，属预期而非卡死。后续优化方向见 §7。
 
 ### 3.4 AI 诊断助手（`Views/AssistantView.axaml` 等）
 
 详见 [docs/ai-strategy.md](ai-strategy.md)。UI 要点：页头「AI 诊断助手」+「只读 · 不删除」胶囊；右上「本地体检 / 设置 / 清空」；未配置时设置卡展开（Endpoint / Model / API Key + 保存 + 隐私说明），状态胶囊「未配置模型 · 仅本地体检可用」；空状态 hero + 3 个建议 chip；对话气泡、工具调用轨迹 chip、错误/系统样式；底部 46px 输入行 + 渐变发送按钮；全程只读，无删除/写入/执行类工具。
-截图：AI 诊断助手
+截图：[AI 诊断助手](screenshots/22-assistant-zh-1280x680.png)
 
 ### 3.5 弹窗（`CleanConfirmView` / `CleaningReportView`）
 

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Services;
 
 namespace DiskAnalyzer.Services.Ai;
@@ -46,57 +47,68 @@ public sealed class AiToolRegistry
         _definitions = new List<AiToolDefinition>
         {
             new(AnalyzeDiskName,
-                "分析指定目录的磁盘空间占用：返回总大小、文件数、文件夹数以及占用最大的子目录排行。" +
-                "用于回答「磁盘为什么满了」「哪个文件夹最占空间」等问题。只读操作，不删除任何文件。",
-                """
-                {
-                  "type": "object",
-                  "properties": {
-                    "path": {
-                      "type": "string",
-                      "description": "要分析的目录绝对路径，例如 C:/ 或 C:/Users/me/Downloads"
-                    },
-                    "topDirectories": {
-                      "type": "integer",
-                      "description": "返回占用最大的前 N 个子目录，默认 10，范围 1-15",
-                      "minimum": 1,
-                      "maximum": 15
-                    }
-                  },
-                  "required": ["path"]
-                }
-                """),
+                Loc.T("分析指定目录的磁盘空间占用：返回总大小、文件数、文件夹数以及占用最大的子目录排行。" +
+                      "用于回答「磁盘为什么满了」「哪个文件夹最占空间」等问题。只读操作，不删除任何文件。"),
+                BuildAnalyzeDiskParameters()),
             new(ListCleanRulesName,
-                "列出清理规则库，含每条规则的风险等级（安全/注意/危险）、可信度（✅ 已实测 / ⚠️ 未实测）、" +
-                "所属软件与清理后影响。用于回答「能清理哪些垃圾」「这条规则可靠吗」。只读操作。",
-                """
-                {
-                  "type": "object",
-                  "properties": {
-                    "category": {
-                      "type": "string",
-                      "enum": ["system", "browser", "dev", "chat", "media", "office", "game", "other"],
-                      "description": "按分类过滤：system=系统、browser=浏览器、dev=开发工具、chat=即时通讯、media=影音媒体、office=办公、game=游戏、other=其他；省略则返回全部规则"
-                    }
-                  }
-                }
-                """),
+                Loc.T("列出清理规则库，含每条规则的风险等级（安全/注意/危险）、可信度（✅ 已实测 / ⚠️ 未实测）、" +
+                      "所属软件与清理后影响。用于回答「能清理哪些垃圾」「这条规则可靠吗」。只读操作。"),
+                BuildListCleanRulesParameters()),
             new(ScanGarbageName,
-                "扫描垃圾清理项并报告可释放空间（只读，不删除任何文件）。" +
-                "可选指定规则 id（逗号分隔）；省略则扫描全部规则。结果只列出每类中最大的少量文件路径。",
-                """
-                {
-                  "type": "object",
-                  "properties": {
-                    "ruleIds": {
-                      "type": "string",
-                      "description": "要扫描的规则 id，逗号分隔（例如 browser.cache,user.temp）；省略则扫描全部规则。只读扫描，不会删除文件。"
-                    }
-                  }
-                }
-                """),
+                Loc.T("扫描垃圾清理项并报告可释放空间（只读，不删除任何文件）。" +
+                      "可选指定规则 id（逗号分隔）；省略则扫描全部规则。结果只列出每类中最大的少量文件路径。"),
+                BuildScanGarbageParameters()),
         };
     }
+
+    // 工具参数 schema 的字段名 / 枚举值 / 数值约束保持不变，仅把模型可见的 description 本地化。
+    private static string BuildAnalyzeDiskParameters() => JsonSerializer.Serialize(new
+    {
+        type = "object",
+        properties = new
+        {
+            path = new
+            {
+                type = "string",
+                description = Loc.T("要分析的目录绝对路径，例如 C:/ 或 C:/Users/me/Downloads"),
+            },
+            topDirectories = new
+            {
+                type = "integer",
+                description = Loc.T("返回占用最大的前 N 个子目录，默认 10，范围 1-15"),
+                minimum = 1,
+                maximum = 15,
+            },
+        },
+        required = new[] { "path" },
+    });
+
+    private static string BuildListCleanRulesParameters() => JsonSerializer.Serialize(new
+    {
+        type = "object",
+        properties = new
+        {
+            category = new
+            {
+                type = "string",
+                @enum = ValidCategories,
+                description = Loc.T("按分类过滤：system=系统、browser=浏览器、dev=开发工具、chat=即时通讯、media=影音媒体、office=办公、game=游戏、other=其他；省略则返回全部规则"),
+            },
+        },
+    });
+
+    private static string BuildScanGarbageParameters() => JsonSerializer.Serialize(new
+    {
+        type = "object",
+        properties = new
+        {
+            ruleIds = new
+            {
+                type = "string",
+                description = Loc.T("要扫描的规则 id，逗号分隔（例如 browser.cache,user.temp）；省略则扫描全部规则。只读扫描，不会删除文件。"),
+            },
+        },
+    });
 
     /// <summary>
     /// 执行一个只读工具。未知工具、参数错误、扫描失败都以 <see cref="AiToolResult.IsError"/> 返回（不抛异常，
@@ -114,7 +126,7 @@ public sealed class AiToolRegistry
             }
             catch (JsonException)
             {
-                return new AiToolResult($"错误：工具 {name} 的参数不是合法 JSON。请按工具 schema 重新调用。", true);
+                return new AiToolResult(Loc.F("错误：工具 {0} 的参数不是合法 JSON。请按工具 schema 重新调用。", name), true);
             }
         }
 
@@ -126,7 +138,7 @@ public sealed class AiToolRegistry
                 ListCleanRulesName => ListCleanRules(args),
                 ScanGarbageName => await ScanGarbageAsync(args, cancellationToken).ConfigureAwait(false),
                 _ => new AiToolResult(
-                    $"错误：未知工具 {name}。只读诊断助手仅支持 analyze_disk / list_clean_rules / scan_garbage，没有删除、写入或执行类工具。",
+                    Loc.F("错误：未知工具 {0}。只读诊断助手仅支持 analyze_disk / list_clean_rules / scan_garbage，没有删除、写入或执行类工具。", name),
                     true),
             };
         }
@@ -136,7 +148,7 @@ public sealed class AiToolRegistry
         }
         catch (Exception ex)
         {
-            return new AiToolResult($"错误：工具 {name} 执行失败：{ex.Message}", true);
+            return new AiToolResult(Loc.F("错误：工具 {0} 执行失败：{1}", name, ex.Message), true);
         }
     }
 
@@ -144,32 +156,33 @@ public sealed class AiToolRegistry
     {
         var path = (GetStringArgument(args, "path") ?? "").Trim();
         if (path.Length == 0)
-            return new AiToolResult("错误：analyze_disk 缺少必填参数 path（要分析的目录绝对路径，例如 C:/）。", true);
+            return new AiToolResult(Loc.T("错误：analyze_disk 缺少必填参数 path（要分析的目录绝对路径，例如 C:/）。"), true);
 
         var top = Math.Clamp(GetIntArgument(args, "topDirectories", 10), 1, 15);
         var (result, error) = await DiskOperations.AnalyzeDiskAsync(path, top, cancellationToken).ConfigureAwait(false);
-        if (result is null) return new AiToolResult("错误：" + (error ?? "分析失败。"), true);
+        if (result is null) return new AiToolResult(Loc.F("错误：{0}", error ?? Loc.T("分析失败。")), true);
 
         var sb = new StringBuilder();
-        sb.AppendLine("磁盘分析：" + result.Path);
-        sb.AppendLine("总计：" + SizeFormatter.Format(result.TotalBytes)
-            + "｜文件：" + result.FileCount.ToString("N0") + " 个"
-            + "｜文件夹：" + result.DirectoryCount.ToString("N0") + " 个");
+        sb.AppendLine(Loc.F("磁盘分析：{0}", result.Path));
+        sb.AppendLine(Loc.F("总计：{0}｜文件：{1} 个｜文件夹：{2} 个",
+            SizeFormatter.Format(result.TotalBytes),
+            result.FileCount.ToString("N0"),
+            result.DirectoryCount.ToString("N0")));
         if (result.TopDirectories.Count == 0)
         {
-            sb.AppendLine("没有可显示的子目录（目录可能为空或全部无访问权限）。");
+            sb.AppendLine(Loc.T("没有可显示的子目录（目录可能为空或全部无访问权限）。"));
         }
         else
         {
-            sb.AppendLine("占用最大的 " + result.TopDirectories.Count + " 个子目录：");
+            sb.AppendLine(Loc.F("占用最大的 {0} 个子目录：", result.TopDirectories.Count));
             var rank = 1;
             foreach (var d in result.TopDirectories)
             {
-                sb.AppendLine(rank++ + ". " + d.Path + " — " + SizeFormatter.Format(d.Size)
-                    + "（" + d.Percent.ToString("0.0") + "%）");
+                sb.AppendLine(Loc.F("{0}. {1} — {2}（{3}%）",
+                    rank++, d.Path, SizeFormatter.Format(d.Size), d.Percent.ToString("0.0")));
             }
         }
-        sb.AppendLine("（只读分析，未删除任何文件。）");
+        sb.AppendLine(Loc.T("（只读分析，未删除任何文件。）"));
         return new AiToolResult(Cap(sb.ToString()));
     }
 
@@ -183,31 +196,30 @@ public sealed class AiToolRegistry
             if (category is null)
             {
                 return new AiToolResult(
-                    $"错误：未知分类「{rawCategory}」。可选分类：" + string.Join(" / ", ValidCategories) + "；省略 category 可返回全部规则。",
+                    Loc.F("错误：未知分类「{0}」。可选分类：{1}；省略 category 可返回全部规则。",
+                        rawCategory, string.Join(" / ", ValidCategories)),
                     true);
             }
         }
 
         var (rules, loadErrors) = DiskOperations.ListRules(category);
         var sb = new StringBuilder();
-        sb.AppendLine("清理规则库（共 " + rules.Count + " 条"
-            + (category is null ? "" : "，分类 " + category)
-            + "；可信度：✅ 已实测 = 本机真实探测过，⚠️ 未实测 = 本机未安装对应软件或未验证）");
+        sb.AppendLine(category is null
+            ? Loc.F("清理规则库（共 {0} 条；可信度：✅ 已实测 = 本机真实探测过，⚠️ 未实测 = 本机未安装对应软件或未验证）", rules.Count)
+            : Loc.F("清理规则库（共 {0} 条，分类 {1}；可信度：✅ 已实测 = 本机真实探测过，⚠️ 未实测 = 本机未安装对应软件或未验证）", rules.Count, category));
         if (loadErrors.Count > 0)
-            sb.AppendLine("（另有 " + loadErrors.Count + " 条规则加载失败，未列出）");
+            sb.AppendLine(Loc.F("（另有 {0} 条规则加载失败，未列出）", loadErrors.Count));
 
         foreach (var r in rules.OrderBy(x => (int)CategoryOrder(x.Category)).ThenBy(x => x.Id))
         {
-            sb.Append("- ").Append(r.Id).Append("｜").Append(r.Name)
-                .Append("｜风险:").Append(r.Risk)
-                .Append("｜").Append(r.TrustBadge);
-            if (!string.IsNullOrWhiteSpace(r.AppName)) sb.Append("｜软件:").Append(r.AppName);
-            if (!string.IsNullOrWhiteSpace(r.Description)) sb.Append("｜说明:").Append(Shorten(r.Description, 28));
-            if (!string.IsNullOrWhiteSpace(r.After)) sb.Append("｜清理后:").Append(Shorten(r.After, 28));
+            sb.Append(Loc.F("- {0}｜{1}｜风险:{2}｜{3}", r.Id, r.Name, r.Risk, r.TrustBadge));
+            if (!string.IsNullOrWhiteSpace(r.AppName)) sb.Append(Loc.F("｜软件:{0}", r.AppName));
+            if (!string.IsNullOrWhiteSpace(r.Description)) sb.Append(Loc.F("｜说明:{0}", Shorten(r.Description, 28)));
+            if (!string.IsNullOrWhiteSpace(r.After)) sb.Append(Loc.F("｜清理后:{0}", Shorten(r.After, 28)));
             sb.AppendLine();
         }
-        if (rules.Count == 0) sb.AppendLine("（该分类下没有规则。）");
-        sb.AppendLine("（只读查询；真正的删除只能由用户在应用的「清理」页勾选并确认，默认进回收站。）");
+        if (rules.Count == 0) sb.AppendLine(Loc.T("（该分类下没有规则。）"));
+        sb.AppendLine(Loc.T("（只读查询；真正的删除只能由用户在应用的「清理」页勾选并确认，默认进回收站。）"));
         return new AiToolResult(Cap(sb.ToString()));
     }
 
@@ -216,29 +228,34 @@ public sealed class AiToolRegistry
         var ruleIds = (GetStringArgument(args, "ruleIds") ?? "").Trim();
         var (result, error) = await DiskOperations.ScanGarbageAsync(
             ruleIds.Length == 0 ? null : ruleIds, cancellationToken).ConfigureAwait(false);
-        if (result is null) return new AiToolResult("错误：" + (error ?? "扫描失败。"), true);
+        if (result is null) return new AiToolResult(Loc.F("错误：{0}", error ?? Loc.T("扫描失败。")), true);
 
         var sb = new StringBuilder();
-        sb.AppendLine("垃圾扫描：可释放 " + SizeFormatter.Format(result.TotalBytes)
-            + "（共 " + result.Entries.Count + " 类可清理项；仅扫描，未删除任何文件）");
+        sb.AppendLine(Loc.F("垃圾扫描：可释放 {0}（共 {1} 类可清理项；仅扫描，未删除任何文件）",
+            SizeFormatter.Format(result.TotalBytes), result.Entries.Count));
         if (result.Entries.Count == 0)
         {
-            sb.AppendLine("没有发现可清理的内容。");
+            sb.AppendLine(Loc.T("没有发现可清理的内容。"));
         }
         else
         {
             foreach (var c in result.Entries)
             {
-                sb.Append("- ").Append(c.Name).Append("（").Append(c.Id).Append("）｜")
-                    .Append(SizeFormatter.Format(c.ReclaimableBytes)).Append("｜").Append(c.ItemCount).Append(" 项")
-                    .Append("｜风险:").Append(c.Risk);
-                if (!string.IsNullOrWhiteSpace(c.TrustBadge)) sb.Append("｜").Append(c.TrustBadge);
-                sb.AppendLine();
+                if (!string.IsNullOrWhiteSpace(c.TrustBadge))
+                {
+                    sb.AppendLine(Loc.F("- {0}（{1}）｜{2}｜{3} 项｜风险:{4}｜{5}",
+                        c.Name, c.Id, SizeFormatter.Format(c.ReclaimableBytes), c.ItemCount, c.Risk, c.TrustBadge));
+                }
+                else
+                {
+                    sb.AppendLine(Loc.F("- {0}（{1}）｜{2}｜{3} 项｜风险:{4}",
+                        c.Name, c.Id, SizeFormatter.Format(c.ReclaimableBytes), c.ItemCount, c.Risk));
+                }
                 foreach (var item in c.TopItems.Take(2))
                     sb.Append("    · ").Append(SizeFormatter.Format(item.Size)).Append("  ").Append(item.Path).AppendLine();
             }
         }
-        sb.AppendLine("提示：删除只能在应用的「清理」页勾选并确认，默认进入回收站；助手不会执行删除。");
+        sb.AppendLine(Loc.T("提示：删除只能在应用的「清理」页勾选并确认，默认进入回收站；助手不会执行删除。"));
         return new AiToolResult(Cap(sb.ToString()));
     }
 
@@ -299,7 +316,7 @@ public sealed class AiToolRegistry
     {
         if (string.IsNullOrEmpty(text)) return "";
         if (text.Length <= MaxResultChars) return text;
-        const string suffix = "\n…（结果过长，已截断）";
+        var suffix = "\n" + Loc.T("…（结果过长，已截断）");
         var keep = Math.Max(0, MaxResultChars - suffix.Length);
         return text[..keep] + suffix;
     }

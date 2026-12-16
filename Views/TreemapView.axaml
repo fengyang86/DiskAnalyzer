@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DiskAnalyzer.ViewModels"
              xmlns:ctrl="using:DiskAnalyzer.Controls"
+             xmlns:loc="using:DiskAnalyzer.Localization"
              x:Class="DiskAnalyzer.Views.TreemapView"
              x:DataType="vm:MainWindowViewModel"
              Background="Transparent"
@@ -26,9 +27,9 @@
                                   Foreground="{DynamicResource AccentTextBrush}"
                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Classes="h1" Text="空间方块图" VerticalAlignment="Center"/>
+                    <TextBlock Classes="h1" Text="{loc:Tr '空间方块图'}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBlock Classes="sub" Text="按面积直观呈现空间占用 · 点击方块放大查看，点击顶部返回上级"/>
+                <TextBlock Classes="sub" Text="{loc:Tr '按面积直观呈现空间占用 · 点击方块放大查看，点击顶部返回上级'}" TextWrapping="Wrap"/>
             </StackPanel>
 
             <!-- 右侧提示 chip：面积 = 占用大小 -->
@@ -38,7 +39,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{StaticResource IcoAnalyze}" Width="13" Height="13"
                               Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="面积越大，占用越多" FontSize="12"
+                    <TextBlock Text="{loc:Tr '面积越大，占用越多'}" FontSize="12"
                                Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Border>
@@ -56,39 +57,39 @@
                         <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
                                 <Border Width="9" Height="9" CornerRadius="5" Background="#336399" VerticalAlignment="Center"/>
-                                <TextBlock Text="目录" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr '目录'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
                                 <Border Width="9" Height="9" CornerRadius="5" Background="#7F49D0" VerticalAlignment="Center"/>
-                                <TextBlock Text="图像" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr '图像'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
                                 <Border Width="9" Height="9" CornerRadius="5" Background="#CE3C71" VerticalAlignment="Center"/>
-                                <TextBlock Text="视频" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr '视频'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
                                 <Border Width="9" Height="9" CornerRadius="5" Background="#CF8F30" VerticalAlignment="Center"/>
-                                <TextBlock Text="音频" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr '音频'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
                                 <Border Width="9" Height="9" CornerRadius="5" Background="#709442" VerticalAlignment="Center"/>
-                                <TextBlock Text="压缩包" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr '压缩包'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
                                 <Border Width="9" Height="9" CornerRadius="5" Background="#40B586" VerticalAlignment="Center"/>
-                                <TextBlock Text="代码" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr '代码'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
                                 <Border Width="9" Height="9" CornerRadius="5" Background="#79B4E1" VerticalAlignment="Center"/>
-                                <TextBlock Text="文档" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr '文档'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
                                 <Border Width="9" Height="9" CornerRadius="5" Background="#5C6370" VerticalAlignment="Center"/>
-                                <TextBlock Text="其他" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Tr '其他'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </WrapPanel>
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center"
-                                   Text="悬停查看完整路径 · 点击方块下钻"
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="230" TextAlignment="Right"
+                                   Text="{loc:Tr '悬停查看完整路径 · 点击方块下钻'}"
                                    FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
                     </Grid>
                 </Border>

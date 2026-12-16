@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using DiskAnalyzer.Localization;
 
 namespace DiskAnalyzer.Services.Cleaning.Rules;
 
@@ -41,32 +42,32 @@ public static class VerificationInfo
     }
 
     /// <summary>徽标文本（列表/卡片上显示）。</summary>
-    public static string Badge(CleanRule rule) => Evaluate(rule) switch
+    public static string Badge(CleanRule rule) => Loc.T(Evaluate(rule) switch
     {
         Trust.Verified => "✅ 已实测",
         Trust.Stale => "🕐 待复核",
         _ => "⚠️ 未实测",
-    };
+    });
 
     /// <summary>悬停详情：告诉用户凭什么相信这条规则。</summary>
     public static string Detail(CleanRule rule)
     {
         var trust = Evaluate(rule);
         if (trust == Trust.Unverified)
-            return "这条规则尚未在真实环境实测，清理前请自行确认路径内容。";
+            return Loc.T("这条规则尚未在真实环境实测，清理前请自行确认路径内容。");
 
         var date = ParseDate(rule.LastVerified);
         var parts = new System.Collections.Generic.List<string>();
-        parts.Add($"验证日期：{date:yyyy-MM-dd}");
+        parts.Add(Loc.F("验证日期：{0:yyyy-MM-dd}", date));
         if (!string.IsNullOrWhiteSpace(rule.VerifiedEnvironment))
-            parts.Add($"验证环境：{rule.VerifiedEnvironment}");
+            parts.Add(Loc.F("验证环境：{0}", Loc.T(rule.VerifiedEnvironment)));
         if (!string.IsNullOrWhiteSpace(rule.VerifiedBy))
-            parts.Add($"验证者：{rule.VerifiedBy}");
+            parts.Add(Loc.F("验证者：{0}", Loc.T(rule.VerifiedBy)));
 
         if (trust == Trust.Stale)
         {
             var days = (int)(DateTime.Today - date!.Value).TotalDays;
-            parts.Add($"⚠ 距今 {days} 天未复核，软件可能已变更缓存位置。");
+            parts.Add(Loc.F("⚠ 距今 {0} 天未复核，软件可能已变更缓存位置。", days));
         }
         return string.Join("\n", parts);
     }

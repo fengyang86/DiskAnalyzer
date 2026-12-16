@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using DiskAnalyzer.Models;
+using DiskAnalyzer.Localization;
 
 namespace DiskAnalyzer.Controls;
 
@@ -366,10 +367,20 @@ public sealed class TreemapControl : Control
         context.FillRectangle(BodyBackdropBrush, bounds);
 
         var node = _current ?? Root;
-        if (node is null || node.Size <= 0)
+        if (node is null)
         {
             _backRect = default;
             DrawEmptyState(context, bounds);
+            return;
+        }
+        if (node.Size <= 0)
+        {
+            // Completed analysis of an empty / zero-byte-only folder: show the header and the
+            // "no expandable children" state instead of the "waiting for analysis" prompt.
+            DrawHeader(context, bounds, node, 0);
+            var top = HeaderHeight;
+            var body = bounds.Height - top;
+            if (body > 6) DrawNoChildren(context, new Rect(0, top, bounds.Width, body), node);
             return;
         }
 
@@ -418,7 +429,7 @@ public sealed class TreemapControl : Control
         if (node.Parent is not null)
         {
             const double pillH = 26;
-            var label = MakeText("返回上级", 12, SemiBoldFace, BackPillTextBrush);
+        var label = MakeText(Loc.T("返回上级"), 12, SemiBoldFace, BackPillTextBrush);
             var pillW = 10 + 12 + 5 + label.Width + 11;
             var pill = new Rect(12, (wh - pillH) / 2.0, pillW, pillH);
             _backRect = pill;
@@ -448,9 +459,9 @@ public sealed class TreemapControl : Control
         var share = rootTotal > 0 ? (double)node.Size / rootTotal * 100.0 : 0;
 
         var sizeText = MakeText(SizeText(node.Size), 13, SemiBoldFace, StatStrongBrush);
-        var shareText = MakeText($"占根目录 {share:0.0}%", 11.5, RegularFace, StatSecondaryBrush);
+        var shareText = MakeText(Loc.F("占根目录 {0:0.0}%", share), 11.5, RegularFace, StatSecondaryBrush);
         // A file root has no children to count.
-        var countText = node.IsDirectory ? MakeText($"{visibleCount} 项", 11.5, RegularFace, StatMutedBrush) : null;
+        var countText = node.IsDirectory ? MakeText(Loc.F("{0} 项", visibleCount), 11.5, RegularFace, StatMutedBrush) : null;
 
         var showShare = bounds.Width >= 560;
         var showCount = countText is not null && bounds.Width >= 680;
@@ -865,14 +876,14 @@ public sealed class TreemapControl : Control
 
         if (area.Width < 160 || area.Height < 110)
         {
-            var compact = MakeText("等待分析数据", 11.5, RegularFace, EmptyHintBrush, Math.Max(20, area.Width - 16), 1);
+            var compact = MakeText(Loc.T("等待分析数据"), 11.5, RegularFace, EmptyHintBrush, Math.Max(20, area.Width - 16), 1);
             ctx.DrawText(compact, new Point(cx - compact.Width / 2.0, cy - compact.Height / 2.0));
             return;
         }
 
         var maxTextW = Math.Min(area.Width - 48, 440);
-        var (titleFt, titleW) = CreateCenteredText("分析完成后，空间方块图会显示在这里", 14.5, SemiBoldFace, EmptyTitleBrush, maxTextW);
-        var (hintFt, hintW) = CreateCenteredText("也可以在「空间分析」中随时切换到列表视图", 12, RegularFace, EmptyHintBrush, maxTextW);
+        var (titleFt, titleW) = CreateCenteredText(Loc.T("分析完成后，空间方块图会显示在这里"), 14.5, SemiBoldFace, EmptyTitleBrush, maxTextW);
+        var (hintFt, hintW) = CreateCenteredText(Loc.T("也可以在「空间分析」中随时切换到列表视图"), 12, RegularFace, EmptyHintBrush, maxTextW);
         var textH = titleFt.Height + 10 + hintFt.Height;
 
         // Fit radar + text vertically (radar diameter 112 at full scale).
@@ -932,9 +943,9 @@ public sealed class TreemapControl : Control
         }
 
         var maxTextW = Math.Min(area.Width - 48, 420);
-        var name = string.IsNullOrWhiteSpace(node.Name) ? "（根目录）" : node.Name;
+        var name = string.IsNullOrWhiteSpace(node.Name) ? Loc.T("（根目录）") : node.Name;
         var (titleFt, titleW) = CreateCenteredText(name, 14, SemiBoldFace, EmptyTitleBrush, maxTextW);
-        var (descFt, descW) = CreateCenteredText($"{SizeText(node.Size)} · 没有可展开的子项", 12, RegularFace, EmptyHintBrush, maxTextW);
+        var (descFt, descW) = CreateCenteredText(Loc.F("{0} · 没有可展开的子项", SizeText(node.Size)), 12, RegularFace, EmptyHintBrush, maxTextW);
 
         const double plate = 46;
         const double gap = 14;

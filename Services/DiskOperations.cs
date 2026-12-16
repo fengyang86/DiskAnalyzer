@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Services.Cleaning;
 using DiskAnalyzer.Services.Cleaning.Rules;
 using DiskAnalyzer.Services.Mft;
@@ -46,7 +47,7 @@ public static class DiskOperations
         string path, int topDirectories, CancellationToken cancellationToken = default, string? engine = null)
     {
         if (string.IsNullOrWhiteSpace(path) || !System.IO.Directory.Exists(path))
-            return (null, "路径不存在或不可访问：" + path);
+            return (null, Loc.F("路径不存在或不可访问：{0}", path));
 
         // Fast path: NTFS MFT scan. Auto = drive roots only; "mft" forces it for
         // subdirectories too (the subtree is extracted from the volume MFT).
@@ -109,16 +110,16 @@ public static class DiskOperations
         var list = rules.OrderBy(r => (int)r.Rule.Category).ThenBy(r => r.Rule.Id)
             .Select(r => new RuleSummary(
             r.Rule.Id,
-            r.Rule.Name,
+            r.Name,
             r.Rule.Category.ToString(),
             RuleCategoryInfo.Name(r.Rule.Category),
             RuleCategoryInfo.Icon(r.Rule.Category),
-            r.Rule.AppName ?? "",
+            Loc.T(r.Rule.AppName ?? ""),
             RiskText(r.Rule.Risk),
             VerificationInfo.Badge(r.Rule),
             VerificationInfo.Detail(r.Rule),
-            r.Rule.Description,
-            r.Rule.Impact?.After ?? "",
+            r.Description,
+            r.Impact?.After ?? "",
             r.Rule.RequiresElevation,
             r.Source.ToString(),
             VerificationInfo.Evaluate(r.Rule) == VerificationInfo.Trust.Verified))
@@ -133,7 +134,7 @@ public static class DiskOperations
     {
         var svc = new DiskCleanerService(userRulesDir);
         var targets = SelectCleaners(svc, ruleIds);
-        if (targets.Count == 0) return (null, "没有匹配的清理规则。");
+        if (targets.Count == 0) return (null, Loc.T("没有匹配的清理规则。"));
 
         var total = await svc.ScanAsync(targets, cancellationToken);
         var entries = new List<GarbageEntry>();
@@ -158,7 +159,7 @@ public static class DiskOperations
     {
         var svc = new DiskCleanerService(userRulesDir);
         var targets = SelectCleaners(svc, ruleIds);
-        if (targets.Count == 0) return (null, null, "没有匹配的清理规则。");
+        if (targets.Count == 0) return (null, null, Loc.T("没有匹配的清理规则。"));
 
         await svc.ScanAsync(targets, cancellationToken);
 
@@ -186,9 +187,9 @@ public static class DiskOperations
 
     public static string RiskText(DiskAnalyzer.Models.Cleaning.RiskLevel risk) => risk switch
     {
-        DiskAnalyzer.Models.Cleaning.RiskLevel.Safe => "安全",
-        DiskAnalyzer.Models.Cleaning.RiskLevel.Caution => "注意",
-        _ => "危险",
+        DiskAnalyzer.Models.Cleaning.RiskLevel.Safe => Loc.T("安全"),
+        DiskAnalyzer.Models.Cleaning.RiskLevel.Caution => Loc.T("注意"),
+        _ => Loc.T("危险"),
     };
 
     private static List<ICleaner> SelectCleaners(DiskCleanerService svc, string? ruleIds)

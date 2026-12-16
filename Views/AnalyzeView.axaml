@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DiskAnalyzer.ViewModels"
              xmlns:models="using:DiskAnalyzer.Models"
+             xmlns:loc="using:DiskAnalyzer.Localization"
              x:Class="DiskAnalyzer.Views.AnalyzeView"
              x:DataType="vm:MainWindowViewModel"
              Background="Transparent">
@@ -18,6 +19,35 @@
         </Style>
         <Style Selector="Border.treeRow:pointerover">
             <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+        </Style>
+
+        <!-- Folder list (ListBox): keyboard/AT operable rows with selection + visible focus ring -->
+        <Style Selector="ListBox#ItemsList">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="ListBox#ItemsList > ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="38" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox#ItemsList > ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+        </Style>
+        <Style Selector="ListBox#ItemsList > ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+        </Style>
+        <Style Selector="ListBox#ItemsList > ListBoxItem:selected:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+        </Style>
+        <Style Selector="ListBox#ItemsList > ListBoxItem:focus-visible /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
         </Style>
 
         <!-- Drive quick-start card -->
@@ -58,69 +88,72 @@
         </Style>
     </UserControl.Styles>
 
-    <DockPanel Margin="22,18,22,14">
+    <DockPanel x:Name="RootDock" Margin="22,18,22,14">
 
         <!-- ============ Page header + path capsule ============ -->
-        <StackPanel DockPanel.Dock="Top" Spacing="14">
-            <Grid ColumnDefinitions="*,Auto">
+        <StackPanel DockPanel.Dock="Top" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <StackPanel Spacing="3">
-                    <TextBlock Text="空间分析" Classes="h1" />
-                    <TextBlock Text="扫描磁盘或任意文件夹，按占用大小定位空间黑洞" Classes="sub" />
+                    <TextBlock Text="{loc:Tr '空间分析'}" Classes="h1" />
+                    <TextBlock Text="{loc:Tr '扫描磁盘或任意文件夹，按占用大小定位空间黑洞'}" Classes="sub" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <ItemsControl ItemsSource="{Binding DriveOptions}" VerticalAlignment="Center">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" Spacing="6" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:DriveOption">
-                                <Button Classes="ghost" Padding="9,5" MinHeight="28" CornerRadius="8"
-                                        Command="{Binding SelectCommand}" ToolTip.Tip="分析此磁盘">
-                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <PathIcon Data="{StaticResource IcoDrive}" Width="13" Height="13" />
-                                        <TextBlock Text="{Binding Label}" FontSize="11.5"
-                                                   FontFamily="Cascadia Mono, Consolas, monospace" />
-                                        <TextBlock Text="{Binding UsageText}" FontSize="10"
-                                                   Foreground="{DynamicResource TextMutedBrush}" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
                     <Border IsVisible="{Binding IsMftAccelerationReady}" Background="{DynamicResource SuccessSoftBrush}"
                             BorderBrush="#1E4D3C" BorderThickness="1" CornerRadius="14" Padding="9,5"
-                            ToolTip.Tip="当前为管理员模式：NTFS 磁盘根目录将直接读取 MFT 主文件表，整盘扫描从分钟级降到秒级">
+                            ToolTip.Tip="{loc:Tr '当前为管理员模式：NTFS 磁盘根目录将直接读取 MFT 主文件表，整盘扫描从分钟级降到秒级'}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <PathIcon Data="{StaticResource IcoBolt}" Width="12" Height="12" Foreground="{DynamicResource SuccessBrush}" />
-                            <TextBlock Text="MFT 加速就绪" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
+                            <TextBlock Text="{loc:Tr 'MFT 加速就绪'}" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
                         </StackPanel>
                     </Border>
                     <Button Classes="ghost" Padding="9,5" MinHeight="28" CornerRadius="8"
                             IsVisible="{Binding ShowMftHint}" Command="{Binding RestartElevatedCommand}"
-                            ToolTip.Tip="以管理员身份重启后，扫描 NTFS 磁盘根目录（如 C:\）将直接读取 MFT 主文件表，速度提升一个数量级；当前使用并行目录枚举">
+                            ToolTip.Tip="{loc:Tr '以管理员身份重启后，扫描 NTFS 磁盘根目录（如 C:\）将直接读取 MFT 主文件表，速度提升一个数量级；当前使用并行目录枚举'}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <PathIcon Data="{StaticResource IcoBolt}" Width="12" Height="12" />
-                            <TextBlock Text="开启 MFT 加速（需管理员）" FontSize="11" />
+                            <TextBlock Text="{loc:Tr '开启 MFT 加速（需管理员）'}" FontSize="11" />
                         </StackPanel>
                     </Button>
                     <Border IsVisible="{Binding IsScanning}" Background="{DynamicResource AccentSoftBrush}"
                             BorderBrush="#23445F" BorderThickness="1" CornerRadius="16" Padding="12,5">
                         <StackPanel Orientation="Horizontal" Spacing="7">
                             <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="正在扫描" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" />
+                            <TextBlock Text="{loc:Tr '正在扫描'}" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" />
                         </StackPanel>
                     </Border>
                     <Button Classes="ghost" Command="{Binding NavigateCommand}" CommandParameter="Treemap"
-                            ToolTip.Tip="切换到方块图视图">
+                            ToolTip.Tip="{loc:Tr '切换到方块图视图'}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource IcoTreemap}" Width="14" Height="14" />
-                            <TextBlock Text="方块图" FontSize="12" />
+                            <TextBlock Text="{loc:Tr '方块图'}" FontSize="12" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
+
+            <!-- Drive quick-switch chips: own wrapping row so 3+ drives never squeeze the title/actions. -->
+            <ItemsControl ItemsSource="{Binding DriveOptions}" HorizontalAlignment="Right">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DriveOption">
+                        <Button Classes="ghost" Padding="9,5" MinHeight="28" CornerRadius="8" Margin="0,0,6,0"
+                                Command="{Binding SelectCommand}" ToolTip.Tip="{loc:Tr '分析此磁盘'}"
+                                AutomationProperties.Name="{Binding Label}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <PathIcon Data="{StaticResource IcoDrive}" Width="13" Height="13" />
+                                <TextBlock Text="{Binding Label}" FontSize="11.5"
+                                           FontFamily="Cascadia Mono, Consolas, monospace" />
+                                <TextBlock Text="{Binding UsageText}" FontSize="10"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <Border Classes="card" Padding="8" CornerRadius="14">
                 <StackPanel Spacing="6">
@@ -133,7 +166,7 @@
                                 <TextBox x:Name="PathBox" Grid.Column="1" Classes="borderless"
                                          Text="{Binding SelectedPath}"
                                          IsEnabled="{Binding !IsScanning}"
-                                         PlaceholderText="输入或粘贴目录路径，或把文件夹拖进窗口"
+                                         PlaceholderText="{loc:Tr '输入或粘贴目录路径，或把文件夹拖进窗口'}"
                                          VerticalAlignment="Center"
                                          KeyDown="OnPathKeyDown" />
                             </Grid>
@@ -142,26 +175,27 @@
                         <ComboBox Grid.Column="1" ItemsSource="{Binding EngineLabels}"
                                   SelectedIndex="{Binding SelectedEngineIndex}"
                                   IsEnabled="{Binding !IsScanning}"
-                                  Width="122" MinHeight="36" VerticalAlignment="Center"
-                                  ToolTip.Tip="扫描引擎：自动＝磁盘根目录用 MFT 快速扫描、子目录用并行目录枚举；MFT 快速＝任意本地目录强制读取 MFT（需管理员 + NTFS，失败自动回退）；目录枚举＝始终并行目录扫描" />
+                                  Width="154" MinHeight="36" VerticalAlignment="Center"
+                                  ToolTip.Tip="{loc:Tr '扫描引擎：自动＝磁盘根目录用 MFT 快速扫描、子目录用并行目录枚举；MFT 快速＝任意本地目录强制读取 MFT（需管理员 + NTFS，失败自动回退）；目录枚举＝始终并行目录扫描'}" />
 
                         <Button Grid.Column="2" Classes="icon" Width="36" Height="36" MinHeight="36"
-                                Command="{Binding BrowseCommand}" IsEnabled="{Binding !IsScanning}" ToolTip.Tip="浏览文件夹">
+                                Command="{Binding BrowseCommand}" IsEnabled="{Binding !IsScanning}" ToolTip.Tip="{loc:Tr '浏览文件夹'}"
+                                AutomationProperties.Name="{loc:Tr '浏览文件夹'}">
                             <PathIcon Data="{StaticResource IcoFolderOpen}" Width="17" Height="17" />
                         </Button>
 
                         <Button Grid.Column="3" Classes="primary" Command="{Binding ScanCommand}"
-                                IsVisible="{Binding !IsScanning}" ToolTip.Tip="开始分析 (F5)">
+                                IsVisible="{Binding !IsScanning}" ToolTip.Tip="{loc:Tr '开始分析 (F5)'}">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <PathIcon Data="{StaticResource IcoPlay}" Width="15" Height="15" />
-                                <TextBlock Text="开始分析" FontSize="13" FontWeight="SemiBold" />
+                                <TextBlock Text="{loc:Tr '开始分析'}" FontSize="13" FontWeight="SemiBold" />
                             </StackPanel>
                         </Button>
                         <Button Grid.Column="3" Classes="danger" Command="{Binding CancelCommand}"
-                                IsVisible="{Binding IsScanning}" ToolTip.Tip="取消当前扫描">
+                                IsVisible="{Binding IsScanning}" ToolTip.Tip="{loc:Tr '取消当前扫描'}">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <PathIcon Data="{StaticResource IcoStop}" Width="13" Height="13" />
-                                <TextBlock Text="取消扫描" FontSize="13" />
+                                <TextBlock Text="{loc:Tr '取消扫描'}" FontSize="13" />
                             </StackPanel>
                         </Button>
                     </Grid>
@@ -180,8 +214,8 @@
                     <PathIcon Data="{StaticResource IcoDrive}" Width="38" Height="38" Foreground="{DynamicResource AccentTextBrush}" />
                 </Border>
                 <StackPanel Spacing="8" HorizontalAlignment="Center">
-                    <TextBlock Text="开始探索你的磁盘空间" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center" />
-                    <TextBlock Text="选择一个磁盘快速开始，或把任意文件夹拖进窗口。分析只读取元数据，不会修改任何文件。"
+                    <TextBlock Text="{loc:Tr '开始探索你的磁盘空间'}" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center" />
+                    <TextBlock Text="{loc:Tr '选择一个磁盘快速开始，或把任意文件夹拖进窗口。分析只读取元数据，不会修改任何文件。'}"
                                Classes="sub" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Center" />
                 </StackPanel>
 
@@ -230,15 +264,15 @@
                 <StackPanel Orientation="Horizontal" Spacing="24" HorizontalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <PathIcon Data="{StaticResource IcoFolderOpen}" Width="13" Height="13" />
-                        <TextBlock Text="拖入文件夹即可分析" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Text="{loc:Tr '拖入文件夹即可分析'}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <PathIcon Data="{StaticResource IcoAnalyze}" Width="13" Height="13" />
-                        <TextBlock Text="双击文件夹逐层进入，点击列头切换排序" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Text="{loc:Tr '双击文件夹逐层进入，点击列头切换排序'}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <PathIcon Data="{StaticResource IcoShieldCheck}" Width="13" Height="13" />
-                        <TextBlock Text="右键可将文件移入回收站" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Text="{loc:Tr '右键可将文件移入回收站'}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
                     </StackPanel>
                 </StackPanel>
             </StackPanel>
@@ -247,50 +281,50 @@
         <!-- ============ Results ============ -->
         <DockPanel IsVisible="{Binding HasAnalysis}" Margin="0,14,0,0">
             <!-- Summary cards -->
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*,*,*" ColumnSpacing="12" Margin="0,0,0,12">
-                <Border Classes="statCard">
+            <Grid x:Name="StatsGrid" DockPanel.Dock="Top" ColumnDefinitions="*,*,*,*" ColumnSpacing="12" Margin="0,0,0,12">
+                <Border x:Name="StatCard0" Classes="statCard">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                         <Border Classes="statIcon">
                             <PathIcon Data="{StaticResource IcoAnalyze}" Width="15" Height="15" Foreground="{DynamicResource AccentTextBrush}" />
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                            <TextBlock Text="总占用" Classes="muted" />
+                    <TextBlock Text="{loc:Tr '总占用'}" Classes="muted" />
                             <TextBlock Text="{Binding TotalSizeText}" FontSize="20" FontWeight="Bold"
                                        Foreground="{DynamicResource AccentTextBrush}" FontFamily="Cascadia Mono, Consolas, monospace" />
                         </StackPanel>
                     </Grid>
                 </Border>
-                <Border Grid.Column="1" Classes="statCard">
+                <Border x:Name="StatCard1" Grid.Column="1" Classes="statCard">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                         <Border Classes="statIcon">
                             <PathIcon Data="{StaticResource IcoFile}" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                            <TextBlock Text="文件" Classes="muted" />
+                    <TextBlock Text="{loc:Tr '文件', Context='plural'}" Classes="muted" />
                             <TextBlock Text="{Binding TotalFilesText}" FontSize="20" FontWeight="Bold"
                                        FontFamily="Cascadia Mono, Consolas, monospace" />
                         </StackPanel>
                     </Grid>
                 </Border>
-                <Border Grid.Column="2" Classes="statCard">
+                <Border x:Name="StatCard2" Grid.Column="2" Classes="statCard">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                         <Border Classes="statIcon">
                             <PathIcon Data="{StaticResource IcoFolder}" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                            <TextBlock Text="文件夹" Classes="muted" />
+                    <TextBlock Text="{loc:Tr '文件夹', Context='plural'}" Classes="muted" />
                             <TextBlock Text="{Binding TotalFoldersText}" FontSize="20" FontWeight="Bold"
                                        FontFamily="Cascadia Mono, Consolas, monospace" />
                         </StackPanel>
                     </Grid>
                 </Border>
-                <Border Grid.Column="3" Classes="statCard">
+                <Border x:Name="StatCard3" Grid.Column="3" Classes="statCard">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                         <Border Classes="statIcon">
                             <PathIcon Data="{StaticResource IcoClock}" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                            <TextBlock Text="扫描用时" Classes="muted" />
+                    <TextBlock Text="{loc:Tr '扫描用时'}" Classes="muted" />
                             <TextBlock Text="{Binding ElapsedText}" FontSize="20" FontWeight="Bold"
                                        FontFamily="Cascadia Mono, Consolas, monospace" />
                         </StackPanel>
@@ -301,13 +335,14 @@
             <!-- Filter / context bar -->
             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
                 <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1" CornerRadius="10" Height="38" Width="300">
+                    <Border x:Name="SearchCapsule" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="10" Height="38"
+                            Width="300" HorizontalAlignment="Left">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" Margin="11,0">
                             <PathIcon Grid.Column="0" Data="{StaticResource IcoSearch}" Width="15" Height="15"
                                       VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" />
                             <TextBox x:Name="SearchBox" Grid.Column="1" Classes="borderless" Text="{Binding FilterText}"
-                                     PlaceholderText="筛选当前目录（按名称）" FontSize="13.5" VerticalAlignment="Center" />
+                                     PlaceholderText="{loc:Tr '筛选当前目录（按名称）'}" FontSize="13.5" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
                     <TextBlock Text="{Binding FilterSummary}" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}"
@@ -320,7 +355,7 @@
                         <TextBlock Text="{Binding ScanEngineText}" FontSize="10.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource AccentTextBrush}" />
                     </Border>
-                    <TextBlock Text="{Binding CurrentPathText}" FontSize="11"
+                    <TextBlock x:Name="PathContextText" Text="{Binding CurrentPathText}" FontSize="11"
                                Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
                                MaxWidth="380" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CurrentPathText}" />
                 </StackPanel>
@@ -335,7 +370,7 @@
                             BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                             <Button Classes="icon" Width="30" Height="30" Command="{Binding GoUpCommand}"
-                                    ToolTip.Tip="返回上级（Backspace / Alt+↑）">
+                                    ToolTip.Tip="{loc:Tr '返回上级（Backspace / Alt+↑）'}" AutomationProperties.Name="{loc:Tr '返回上级文件夹'}">
                                 <PathIcon Data="{StaticResource IcoArrowUp}" Width="15" Height="15" />
                             </Button>
                             <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
@@ -382,30 +417,30 @@
                             <Button Classes="col" HorizontalAlignment="Left" HorizontalContentAlignment="Left"
                                     Command="{Binding SortByCommand}" CommandParameter="Name">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <TextBlock Text="名称" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="{loc:Tr '名称'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBlock Text="{Binding SortGlyphName}" FontSize="10" Foreground="{DynamicResource AccentTextBrush}" />
                                 </StackPanel>
                             </Button>
-                            <TextBlock Grid.Column="1" Text="占比" FontSize="11.5" FontWeight="SemiBold"
+                            <TextBlock Grid.Column="1" Text="{loc:Tr '占比'}" FontSize="11.5" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                             <Button Grid.Column="2" Classes="col" HorizontalAlignment="Stretch" HorizontalContentAlignment="Right"
                                     Command="{Binding SortByCommand}" CommandParameter="Size">
                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                                    <TextBlock Text="大小" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="{loc:Tr '大小'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBlock Text="{Binding SortGlyphSize}" FontSize="10" Foreground="{DynamicResource AccentTextBrush}" />
                                 </StackPanel>
                             </Button>
                             <Button Grid.Column="3" Classes="col" HorizontalAlignment="Stretch" HorizontalContentAlignment="Right"
                                     Command="{Binding SortByCommand}" CommandParameter="Modified">
                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                                    <TextBlock Text="修改时间" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="{loc:Tr '修改时间'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBlock Text="{Binding SortGlyphModified}" FontSize="10" Foreground="{DynamicResource AccentTextBrush}" />
                                 </StackPanel>
                             </Button>
                             <Button Grid.Column="4" Classes="col" HorizontalAlignment="Stretch" HorizontalContentAlignment="Right"
                                     Command="{Binding SortByCommand}" CommandParameter="Extension">
                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                                    <TextBlock Text="类型" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="{loc:Tr '类型'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBlock Text="{Binding SortGlyphExtension}" FontSize="10" Foreground="{DynamicResource AccentTextBrush}" />
                                 </StackPanel>
                             </Button>
@@ -414,21 +449,25 @@
 
                     <!-- Rows -->
                     <Panel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl ItemsSource="{Binding CurrentItems}" Margin="0,4,0,8">
-                                <ItemsControl.ItemTemplate>
+                        <ListBox x:Name="ItemsList" ItemsSource="{Binding VisibleItems}"
+                                 SelectedItem="{Binding SelectedNode, Mode=TwoWay}" SelectionMode="Single"
+                                 Margin="0,4,0,8" KeyDown="OnListKeyDown"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:FileSystemNode">
-                                        <Border Classes="treeRow" Height="38" Padding="14,0" IsVisible="{Binding IsFilterMatch}"
+                                        <Border Classes="treeRow" Height="38" Padding="14,0"
                                                 Background="Transparent" DoubleTapped="OnRowDoubleTapped"
                                                 ContextRequested="OnRowContextRequested"
+                                                AutomationProperties.Name="{Binding AccessibilityText}"
                                                 ToolTip.Tip="{Binding TooltipText}">
                                             <Border.ContextMenu>
                                                 <ContextMenu>
-                                                    <MenuItem Header="打开所在文件夹" Click="OnOpenContaining" />
-                                                    <MenuItem Header="用默认程序打开" Click="OnOpenItem" />
-                                                    <MenuItem Header="复制路径" Click="OnCopyPath" />
+                                                    <MenuItem Header="{loc:Tr '打开所在文件夹'}" Click="OnOpenContaining" />
+                                                    <MenuItem Header="{loc:Tr '用默认程序打开'}" Click="OnOpenItem" />
+                                                    <MenuItem Header="{loc:Tr '复制路径'}" Click="OnCopyPath" />
                                                     <Separator />
-                                                    <MenuItem Header="移入回收站…" Click="OnDelete" />
+                                                    <MenuItem Header="{loc:Tr '移入回收站…'}" Click="OnDelete" />
                                                 </ContextMenu>
                                             </Border.ContextMenu>
                                             <Grid ColumnDefinitions="*,140,96,130,64" ColumnSpacing="10">
@@ -445,7 +484,7 @@
                                                                TextTrimming="CharacterEllipsis" />
                                                     <Border IsVisible="{Binding IsAccessDenied}" Background="{DynamicResource WarningSoftBrush}"
                                                             CornerRadius="5" Padding="5,1" VerticalAlignment="Center">
-                                                        <TextBlock Text="无权限" FontSize="9.5" Foreground="{DynamicResource WarningBrush}" />
+                                                        <TextBlock Text="{loc:Tr '无权限'}" FontSize="9.5" Foreground="{DynamicResource WarningBrush}" />
                                                     </Border>
                                                 </StackPanel>
 
@@ -467,19 +506,18 @@
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
 
                         <!-- Empty current directory -->
                         <StackPanel IsVisible="{Binding IsCurrentEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
                             <PathIcon Data="{StaticResource IcoFolderOpen}" Width="34" Height="34" Foreground="{DynamicResource TextMutedBrush}" />
-                            <TextBlock Text="此目录为空" FontSize="12.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{loc:Tr '此目录为空'}" FontSize="12.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
                         </StackPanel>
                         <!-- Filter has no matches -->
                         <StackPanel IsVisible="{Binding IsFilterNoMatch}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
                             <PathIcon Data="{StaticResource IcoSearch}" Width="26" Height="26" Foreground="{DynamicResource TextMutedBrush}" />
-                            <TextBlock Text="没有匹配的项目，试试其他关键字" FontSize="12.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{loc:Tr '没有匹配的项目，试试其他关键字'}" FontSize="12.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Panel>
                 </DockPanel>

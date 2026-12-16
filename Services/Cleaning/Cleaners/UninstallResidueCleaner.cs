@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Models.Cleaning;
 using DiskAnalyzer.Services.Cleaning.Rules;
 using Microsoft.Win32;
@@ -22,18 +23,18 @@ namespace DiskAnalyzer.Services.Cleaning.Cleaners;
 [SupportedOSPlatform("windows")]
 public sealed class UninstallResidueCleaner : ICleaner
 {
-    public string Name => "卸载残留目录";
-    public string Description => "扫描 Program Files 和用户程序目录，找出已卸载软件遗留的空目录或残留文件夹。";
+    public string Name => Loc.T("卸载残留目录");
+    public string Description => Loc.T("扫描 Program Files 和用户程序目录，找出已卸载软件遗留的空目录或残留文件夹。");
     public RiskLevel Risk => RiskLevel.Dangerous;   // false positives possible
     public bool RequiresElevation => false;          // user-writable roots only
 
     public ImpactInfo? Impact => new ImpactInfo
     {
-        After = "删除已卸载软件遗留的空目录或残留文件夹（小于 1MB）。",
+        After = Loc.T("删除已卸载软件遗留的空目录或残留文件夹（小于 1MB）。"),
         Warnings = new List<string>
         {
-            "存在误判风险：请先浏览预览列表，确认没有仍在使用的程序目录。",
-            "仅删除空目录或小于 1MB 的残留目录，正常安装的软件不受影响。",
+            Loc.T("存在误判风险：请先浏览预览列表，确认没有仍在使用的程序目录。"),
+            Loc.T("仅删除空目录或小于 1MB 的残留目录，正常安装的软件不受影响。"),
         },
         Irreversible = false,
         AffectsRunningApps = false,
@@ -76,7 +77,7 @@ public sealed class UninstallResidueCleaner : ICleaner
                         Path = sub.FullName,
                         Size = size,
                         IsDirectory = true,
-                        Reason = size == 0 ? "空目录" : "残留数据 < 1MB"
+                        Reason = size == 0 ? Loc.T("空目录") : Loc.T("残留数据 < 1MB")
                     });
                     total += size;
                 }
@@ -109,7 +110,7 @@ public sealed class UninstallResidueCleaner : ICleaner
                 {
                     failed++;
                     failedPaths.Add(item.Path);
-                    errors.Add($"无法删除: {item.Path}");
+                    errors.Add(Loc.F("无法删除: {0}", item.Path));
                 }
             }
             catch (Exception ex)

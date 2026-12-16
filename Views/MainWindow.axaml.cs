@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using DiskAnalyzer.Models.Cleaning;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Services.Cleaning;
 using DiskAnalyzer.ViewModels;
 
@@ -17,6 +19,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        Opened += OnWindowOpened;
+        SizeChanged += (_, _) => UpdateResponsiveLayout();
 
         // Whole-window drag & drop: drop a folder to analyze it immediately.
         DragDrop.SetAllowDrop(this, true);
@@ -25,10 +29,62 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DropEvent, OnDrop);
     }
 
+    // ------------------------------------------------------- adaptive layout
+
+    private void OnWindowOpened(object? sender, EventArgs e)
+    {
+        ClampToWorkingArea();
+        UpdateResponsiveLayout();
+    }
+
+    /// <summary>
+    /// Keeps the initial window inside the current screen's working area (logical/DIP units).
+    /// Important for small or high-DPI displays where 1200x780 would overflow the desktop
+    /// (e.g. 1920x1080 at 150% = 1280x~680 DIPs, 1366x768 at 125% = ~1093x~590 DIPs).
+    /// </summary>
+    private void ClampToWorkingArea()
+    {
+        try
+        {
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            if (screen is null) return;
+            var scaling = screen.Scaling > 0 ? screen.Scaling : 1.0;
+            var wa = screen.WorkingArea;
+            var maxW = Math.Max(MinWidth, wa.Width / scaling - 24);
+            var maxH = Math.Max(MinHeight, wa.Height / scaling - 24);
+            if (Width > maxW) Width = maxW;
+            if (Height > maxH) Height = maxH;
+            var pxW = (int)Math.Round(Width * scaling);
+            var pxH = (int)Math.Round(Height * scaling);
+            Position = new PixelPoint(
+                wa.X + Math.Max(0, (wa.Width - pxW) / 2),
+                wa.Y + Math.Max(0, (wa.Height - pxH) / 2));
+        }
+        catch
+        {
+            // Screen queries are best-effort; fall back to the OS-chosen placement.
+        }
+    }
+
+    /// <summary>Switches the sidebar to an icon rail when the window is narrow (high DPI / small screen / portrait).</summary>
+    private void UpdateResponsiveLayout()
+    {
+        var width = Bounds.Width;
+        if (width <= 0) return;
+        // Keep the full sidebar at the default 1200px window; collapse to the icon rail below 1160px
+        // (1366×768@125% ≈ 1093 DIP, 1920×1080@150% = 1280 DIP keeps the full rail).
+        var compact = width < 1160;
+        if (RootGrid.Classes.Contains("compact") == compact) return;
+        RootGrid.Classes.Set("compact", compact);
+        RootGrid.ColumnDefinitions[0].Width = new GridLength(compact ? 64 : 212);
+        if (DataContext is MainWindowViewModel vm) vm.IsCompactLayout = compact;
+    }
+
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
         if (DataContext is MainWindowViewModel vm)
         {
+            vm.IsCompactLayout = Bounds.Width > 0 && Bounds.Width < 1160;
             vm.FolderPickerAsync = PickFolderAsync;
             vm.Clean.ConfirmCleanAsync = ShowConfirmAsync;
             vm.Clean.ShowReportAsync = ShowReportAsync;
@@ -61,7 +117,7 @@ public partial class MainWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "选择要分析的目录",
+            Title = Loc.T("选择要分析的目录"),
             AllowMultiple = false
         });
         return folders.FirstOrDefault()?.TryGetLocalPath();
@@ -132,7 +188,7 @@ public partial class MainWindow : Window
                 }
                 if (vm.ActivePage is AppPage.Analyze or AppPage.Treemap or AppPage.Clean && vm.IsScanning)
                 {
-                    vm.ShowToast("正在扫描中，请稍候或先取消当前扫描");
+            vm.ShowToast(Loc.T("正在扫描中，请稍候或先取消当前扫描"));
                     e.Handled = true;
                     return;
                 }

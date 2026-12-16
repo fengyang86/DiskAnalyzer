@@ -4,6 +4,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DiskAnalyzer.Services;
+using DiskAnalyzer.Localization;
 
 namespace DiskAnalyzer.ViewModels;
 
@@ -27,7 +28,7 @@ public sealed partial class DriveCard : ObservableObject
     public bool IsCritical => UsagePercent >= 90;
     public string UsedText => SizeFormatter.Format(UsedBytes);
     public string TotalText => SizeFormatter.Format(TotalBytes);
-    public string FreeText => $"可用 {SizeFormatter.Format(FreeBytes)}";
+    public string FreeText => Loc.F("可用 {0}", SizeFormatter.Format(FreeBytes));
     public string UsageText => $"{UsagePercent:0}%";
     public string UsageDetail => $"{UsedText} / {TotalText}";
 

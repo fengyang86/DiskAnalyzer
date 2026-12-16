@@ -5,6 +5,7 @@ using System.IO.Enumeration;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Models.Cleaning;
 
 namespace DiskAnalyzer.Services.Cleaning.Rules;
@@ -34,10 +35,31 @@ public sealed class RuleBasedCleaner : CleanerBase
 
     /// <summary>规则来源（内置/用户/远程），用于 UI 徽标与信任分级。</summary>
     public RuleSource Source { get; }
-    public override ImpactInfo? Impact => _rule.Impact;
 
-    public override string Name => _rule.Name;
-    public override string Description => _rule.Description;
+    /// <summary>
+    /// 展示用的影响说明：按当前语言翻译 After / Warnings，其余标记原样保留。
+    /// 规则原始元数据仍通过 <see cref="Rule"/> 访问。
+    /// </summary>
+    public override ImpactInfo? Impact
+    {
+        get
+        {
+            var impact = _rule.Impact;
+            if (impact is null) return null;
+            return new ImpactInfo
+            {
+                After = Loc.T(impact.After),
+                Warnings = impact.Warnings is null
+                    ? new List<string>()
+                    : impact.Warnings.Select(w => Loc.T(w)).ToList(),
+                Irreversible = impact.Irreversible,
+                AffectsRunningApps = impact.AffectsRunningApps,
+            };
+        }
+    }
+
+    public override string Name => Loc.T(_rule.Name);
+    public override string Description => Loc.T(_rule.Description);
     public override RiskLevel Risk => _rule.Risk;
     public override bool RequiresElevation => _rule.RequiresElevation;
     protected override bool AllowPermanentFallback => _rule.EffectiveAllowPermanentFallback;

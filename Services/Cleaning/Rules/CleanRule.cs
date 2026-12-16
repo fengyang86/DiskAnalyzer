@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Models.Cleaning;
 
 namespace DiskAnalyzer.Services.Cleaning.Rules;
@@ -19,7 +20,7 @@ public enum RuleCategory
 /// <summary>分类的显示名与图标（库浏览器分组头）。</summary>
 public static class RuleCategoryInfo
 {
-    public static string Name(RuleCategory c) => c switch
+    public static string Name(RuleCategory c) => Loc.T(c switch
     {
         RuleCategory.System => "系统",
         RuleCategory.Browser => "浏览器",
@@ -29,7 +30,7 @@ public static class RuleCategoryInfo
         RuleCategory.Office => "办公软件",
         RuleCategory.Game => "游戏",
         _ => "其他",
-    };
+    });
 
     public static string Icon(RuleCategory c) => c switch
     {

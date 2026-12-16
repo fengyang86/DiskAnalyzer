@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Models.Cleaning;
 using DiskAnalyzer.Services;
 using DiskAnalyzer.Services.Cleaning;
@@ -45,7 +46,7 @@ public partial class CleanViewModel : ObservableObject
 
     [ObservableProperty] private bool _isScanning;
     [ObservableProperty] private bool _isCleaning;
-    [ObservableProperty] private string _statusText = "点击「扫描垃圾」查看每项可释放空间。";
+    [ObservableProperty] private string _statusText = Loc.T("点击「扫描垃圾」查看每项可释放空间。");
     [ObservableProperty] private long _totalReclaimable;
     [ObservableProperty] private long _totalFreed;
     [ObservableProperty] private bool _isElevated = ElevationService.IsRunningAsAdministrator();
@@ -161,13 +162,13 @@ public partial class CleanViewModel : ObservableObject
     /// <summary>顶部"可释放"统计卡：首次扫描前显示占位符。</summary>
     public string ReclaimableCardText => HasScanned ? TotalReclaimableText : "—";
     public string ReclaimableHintText => !HasScanned
-        ? "尚未扫描"
-        : $"全部 {Rows.Count} 项扫描结果";
+        ? Loc.T("尚未扫描")
+        : Loc.F("全部 {0} 项扫描结果", Rows.Count);
 
     /// <summary>当前磁盘分析的路径上下文（由主窗口同步，用于展示"基于哪次分析"）。</summary>
     private string _analysisPath = "";
     public string AnalysisPath { get => _analysisPath; set { if (SetProperty(ref _analysisPath, value)) OnPropertyChanged(nameof(AnalysisPathText)); } }
-    public string AnalysisPathText => string.IsNullOrEmpty(AnalysisPath) ? "未指定分析路径" : AnalysisPath;
+    public string AnalysisPathText => string.IsNullOrEmpty(AnalysisPath) ? Loc.T("未指定分析路径") : AnalysisPath;
 
     /// <summary>清理完成事件（主窗口订阅后自动重新分析磁盘占用，实现"清理→分析联动"）。</summary>
     public event Action? CleanCompleted;
@@ -177,7 +178,7 @@ public partial class CleanViewModel : ObservableObject
     public bool HasLoadErrors => _service.LoadErrors.Count > 0;
     public string LoadErrorsText => _service.LoadErrors.Count == 1
         ? _service.LoadErrors[0]
-        : $"{_service.LoadErrors.Count} 条规则加载失败：{_service.LoadErrors[0]}";
+        : Loc.F("{0} 条规则加载失败：{1}", _service.LoadErrors.Count, _service.LoadErrors[0]);
 
     /// <summary>
     /// 最近一次扫描中被隔离的单条规则失败（磁盘访问受限/规则异常等）。
@@ -186,8 +187,8 @@ public partial class CleanViewModel : ObservableObject
     public IReadOnlyList<ScanErrorInfo> ScanErrors => _lastScanErrors;
     public bool HasScanErrors => _lastScanErrors.Count > 0;
     public string ScanErrorsText => _lastScanErrors.Count == 1
-        ? $"1 条规则扫描受限：{_lastScanErrors[0].CleanerName}"
-        : $"{_lastScanErrors.Count} 条规则扫描受限，其余结果不受影响";
+        ? Loc.F("1 条规则扫描受限：{0}", _lastScanErrors[0].CleanerName)
+        : Loc.F("{0} 条规则扫描受限，其余结果不受影响", _lastScanErrors.Count);
     public string ScanErrorsDetailText => string.Join("\n",
         _lastScanErrors.Select(e => $"{e.CleanerName}: {e.Message}"));
 
@@ -210,10 +211,10 @@ public partial class CleanViewModel : ObservableObject
     public Func<CleanResult, Task>? ShowReportAsync { get; set; }
 
     // ── 派生状态：按钮/统计卡/工具栏 ─────────────────────────
-    public string ScanButtonText => IsScanning ? "扫描中…" : "扫描垃圾";
+    public string ScanButtonText => IsScanning ? Loc.T("扫描中…") : Loc.T("扫描垃圾");
     public string ProgressText => $"{ProgressValue:0}/{ProgressMaximum:0}";
 
-    public string SelectedCountText => $"{SelectedCount} 项";
+    public string SelectedCountText => Loc.F("{0} 项", SelectedCount);
     public string SelectedReclaimableText => SelectedReclaimable > 0 ? SizeFormatter.Format(SelectedReclaimable) : "—";
     /// <summary>已勾选但被当前筛选条件隐藏的行数（全选类操作只作用于可见行，隐藏的已选项仍会被清理）。</summary>
     public int HiddenSelectedCount
@@ -232,21 +233,21 @@ public partial class CleanViewModel : ObservableObject
     {
         get
         {
-            if (SelectedCount == 0) return "勾选卡片加入清理";
+            if (SelectedCount == 0) return Loc.T("勾选卡片加入清理");
             var hidden = HiddenSelectedCount;
-            var suffix = hidden > 0 ? $"（含 {hidden} 项被筛选隐藏）" : "";
+            var suffix = hidden > 0 ? Loc.F("（含 {0} 项被筛选隐藏）", hidden) : "";
             if (SelectedFindingCount == 0)
-                return (HasScanned ? "所选暂无可清理项" : "先扫描再勾选") + suffix;
+                return (HasScanned ? Loc.T("所选暂无可清理项") : Loc.T("先扫描再勾选")) + suffix;
             if (SelectedReclaimable > 0)
-                return $"预计释放 {SizeFormatter.Format(SelectedReclaimable)}{suffix}";
-            return $"所选为 0 字节空目录/文件，预计释放 0 B{suffix}";
+                return Loc.F("预计释放 {0}", SizeFormatter.Format(SelectedReclaimable)) + suffix;
+            return Loc.T("所选为 0 字节空目录/文件，预计释放 0 B") + suffix;
         }
     }
-    public string CleanSelectedText => $"清理选中 · {SelectedFindingCount} 项";
+    public string CleanSelectedText => Loc.F("清理选中 · {0} 项", SelectedFindingCount);
 
     /// <summary>规则库统计卡：34 项 · 7 分类 / 32 条规则 + 2 个系统清理器。</summary>
-    public string LibrarySummaryText => $"{Rows.Count} 项 · {Groups.Count} 分类";
-    public string LibraryDetailText => $"{RuleCount} 规则 + {SystemCleanerCount} 系统项";
+    public string LibrarySummaryText => Loc.F("{0} 项 · {1} 分类", Rows.Count, Groups.Count);
+    public string LibraryDetailText => Loc.F("{0} 规则 + {1} 系统项", RuleCount, SystemCleanerCount);
     public int RuleCount => Rows.Count(r => r.IsRuleBased);
     public int SystemCleanerCount => Rows.Count(r => !r.IsRuleBased);
 
@@ -265,8 +266,8 @@ public partial class CleanViewModel : ObservableObject
     public int VisibleRowCount => VisibleGroups.Sum(g => g.Rows.Count);
     public bool IsFilterEmpty => VisibleRowCount == 0;
     public string ResultCountText => HasActiveFilters
-        ? $"筛选结果 {VisibleRowCount} / {Rows.Count} 项"
-        : $"共 {Rows.Count} 项";
+        ? Loc.F("筛选结果 {0} / {1} 项", VisibleRowCount, Rows.Count)
+        : Loc.F("共 {0} 项", Rows.Count);
 
     public bool IsRiskAllSelected => RiskFilter == RiskFilter.All;
     public bool IsRiskSafeSelected => RiskFilter == RiskFilter.Safe;
@@ -293,7 +294,7 @@ public partial class CleanViewModel : ObservableObject
             row.IsChecked = row.Cleaner.Risk == RiskLevel.Safe;
 
         // 左侧分类导航：全部 + 各分类。
-        var allItem = new CategoryFilterItem(null, "全部")
+        var allItem = new CategoryFilterItem(null, Loc.T("全部"))
         {
             SelectCommand = new RelayCommand(() => SelectCategory(null)),
         };
@@ -456,8 +457,8 @@ public partial class CleanViewModel : ObservableObject
         ProgressMaximum = Math.Max(1, Rows.Count);
         ProgressValue = 0;
         StatusText = Rows.Count > 0
-            ? $"正在并行扫描 {Rows.Count} 项规则…"
-            : "正在扫描…";
+            ? Loc.F("正在并行扫描 {0} 项规则…", Rows.Count)
+            : Loc.T("正在扫描…");
 
         try
         {
@@ -471,7 +472,7 @@ public partial class CleanViewModel : ObservableObject
                 // Rules are scanned in parallel, so `done` is the completed count (not a
                 // rule index). Avoid naming a rule that may not be the one running.
                 if (p.done < p.total)
-                    StatusText = $"正在并行扫描 {p.done}/{p.total}…";
+                    StatusText = Loc.F("正在并行扫描 {0}/{1}…", p.done, p.total);
             });
 
             await _service.ScanAsync(all, cts.Token, progress);
@@ -501,23 +502,25 @@ public partial class CleanViewModel : ObservableObject
             ProgressValue = ProgressMaximum;
 
             var limitedHint = _lastScanErrors.Count > 0
-                ? $" 有 {_lastScanErrors.Count} 条规则扫描受限。"
+                ? Loc.F(" 有 {0} 条规则扫描受限。", _lastScanErrors.Count)
                 : "";
             StatusText = completedPrefix is not null
-                ? $"{completedPrefix} 已自动重新扫描，当前可释放 {SizeFormatter.Format(TotalReclaimable)}。{limitedHint}"
+                ? Loc.F("{0} 已自动重新扫描，当前可释放 {1}。{2}",
+                    completedPrefix, SizeFormatter.Format(TotalReclaimable), limitedHint)
                 : TotalReclaimable > 0
-                    ? $"扫描完成，可释放 {SizeFormatter.Format(TotalReclaimable)}。{limitedHint}勾选后点击「清理选中」。"
+                    ? Loc.F("扫描完成，可释放 {0}。{1}勾选后点击「清理选中」。",
+                        SizeFormatter.Format(TotalReclaimable), limitedHint)
                     : _lastScanErrors.Count > 0
-                        ? $"扫描完成，{_lastScanErrors.Count} 条规则扫描受限，未发现其它可清理项。"
-                        : "扫描完成，没有发现可清理的垃圾。";
+                        ? Loc.F("扫描完成，{0} 条规则扫描受限，未发现其它可清理项。", _lastScanErrors.Count)
+                        : Loc.T("扫描完成，没有发现可清理的垃圾。");
         }
         catch (OperationCanceledException)
         {
-            StatusText = isAutoRescan ? "重新扫描已取消。" : "扫描已取消。";
+            StatusText = isAutoRescan ? Loc.T("重新扫描已取消。") : Loc.T("扫描已取消。");
         }
         catch (Exception ex)
         {
-            StatusText = $"扫描出错: {ex.Message}";
+            StatusText = Loc.F("扫描出错: {0}", ex.Message);
         }
         finally
         {
@@ -532,7 +535,7 @@ public partial class CleanViewModel : ObservableObject
         var selected = Rows.Where(r => r.IsChecked && r.HasFindings).Select(r => r.Cleaner).ToList();
         if (selected.Count == 0)
         {
-            StatusText = "没有选中的可清理项目：请先点击「扫描垃圾」测量大小，再勾选要清理的项。";
+            StatusText = Loc.T("没有选中的可清理项目：请先点击「扫描垃圾」测量大小，再勾选要清理的项。");
             return;
         }
 
@@ -542,7 +545,7 @@ public partial class CleanViewModel : ObservableObject
             var confirmed = await ConfirmCleanAsync(selected);
             if (!confirmed)
             {
-                StatusText = "已取消清理。";
+                StatusText = Loc.T("已取消清理。");
                 return;
             }
         }
@@ -553,7 +556,7 @@ public partial class CleanViewModel : ObservableObject
         IsCleaning = true;
         ProgressMaximum = Math.Max(1, selected.Count);
         ProgressValue = 0;
-        StatusText = $"正在清理 1/{selected.Count} · {selected[0].Name}";
+        StatusText = Loc.F("正在清理 1/{0} · {1}", selected.Count, selected[0].Name);
         var cleanFinished = false;
         var freed = 0L;
         try
@@ -564,15 +567,16 @@ public partial class CleanViewModel : ObservableObject
                 ProgressMaximum = Math.Max(1, p.total);
                 ProgressValue = p.done;
                 if (p.done < p.total && p.done < selected.Count)
-                    StatusText = $"正在清理 {p.done + 1}/{p.total} · {selected[p.done].Name}";
+                    StatusText = Loc.F("正在清理 {0}/{1} · {2}", p.done + 1, p.total, selected[p.done].Name);
             });
 
             var result = await _service.CleanAsync(selected, progress, cts.Token);
             freed = result.BytesFreed;
             TotalFreed += result.BytesFreed;
-            StatusText = $"清理完成：释放 {SizeFormatter.Format(result.BytesFreed)}，" +
-                         $"处理 {result.ItemsProcessed} 项" +
-                         (result.ItemsFailed > 0 ? $"，失败 {result.ItemsFailed} 项" : "") + "。";
+            StatusText = Loc.F("清理完成：释放 {0}，处理 {1} 项",
+                              SizeFormatter.Format(result.BytesFreed), result.ItemsProcessed)
+                         + (result.ItemsFailed > 0 ? Loc.F("，失败 {0} 项", result.ItemsFailed) : "")
+                         + Loc.T("。");
 
             // Cleaners clear their item lists after cleaning; reflect that in the UI.
             foreach (var row in Rows) row.ResetScanResult();
@@ -595,11 +599,11 @@ public partial class CleanViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            StatusText = "清理已取消：已处理的项目已移除，部分释放空间未计入统计；可点击「扫描垃圾」刷新剩余项。";
+            StatusText = Loc.T("清理已取消：已处理的项目已移除，部分释放空间未计入统计；可点击「扫描垃圾」刷新剩余项。");
         }
         catch (Exception ex)
         {
-            StatusText = $"清理出错: {ex.Message}";
+            StatusText = Loc.F("清理出错: {0}", ex.Message);
         }
         finally
         {
@@ -610,7 +614,7 @@ public partial class CleanViewModel : ObservableObject
         // 4) 报告关闭后自动重新扫描，让列表尺寸保持真实。
         if (cleanFinished && !IsScanning && !IsCleaning)
             await RunScanCoreAsync(
-                completedPrefix: $"清理完成，已释放 {SizeFormatter.Format(freed)}。",
+                completedPrefix: Loc.F("清理完成，已释放 {0}。", SizeFormatter.Format(freed)),
                 isAutoRescan: true);
     }
 
@@ -677,7 +681,7 @@ public partial class CleanViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = $"无法打开规则目录：{ex.Message}";
+            StatusText = Loc.F("无法打开规则目录：{0}", ex.Message);
         }
     }
 
@@ -691,7 +695,7 @@ public partial class CleanViewModel : ObservableObject
         }
         else
         {
-            StatusText = "提权失败或被取消。";
+            StatusText = Loc.T("提权失败或被取消。");
         }
     }
 
@@ -779,9 +783,9 @@ public sealed partial class CleanerRow : ObservableObject
     /// <summary>风险文字标签（卡片风险 pill）。</summary>
     public string RiskText => Risk switch
     {
-        RiskLevel.Safe => "安全",
-        RiskLevel.Caution => "谨慎",
-        _ => "危险",
+        RiskLevel.Safe => Loc.T("安全"),
+        RiskLevel.Caution => Loc.T("谨慎"),
+        _ => Loc.T("危险"),
     };
     public bool IsSafe => Risk == RiskLevel.Safe;
     public bool IsCaution => Risk == RiskLevel.Caution;
@@ -791,17 +795,17 @@ public sealed partial class CleanerRow : ObservableObject
     public string SourceText => Cleaner is RuleBasedCleaner rc
         ? rc.Source switch
         {
-            RuleSource.User => "用户规则",
-            RuleSource.Remote => "远程规则",
-            _ => "内置规则",
+            RuleSource.User => Loc.T("用户规则"),
+            RuleSource.Remote => Loc.T("远程规则"),
+            _ => Loc.T("内置规则"),
         }
-        : "系统";
+        : Loc.T("系统");
 
     /// <summary>库分类（规则清理器取规则元数据；特殊清理器归为系统）。</summary>
     public RuleCategory Category => Cleaner is RuleBasedCleaner rc ? rc.Rule.Category : RuleCategory.System;
 
     /// <summary>所属软件名（规则元数据，可能为空）。</summary>
-    public string AppName => Cleaner is RuleBasedCleaner rc ? rc.Rule.AppName ?? "" : "";
+    public string AppName => Cleaner is RuleBasedCleaner rc ? Loc.T(rc.Rule.AppName ?? "") : "";
     public bool HasAppName => !string.IsNullOrEmpty(AppName);
 
     /// <summary>图标（规则元数据，可能为空）。</summary>
@@ -827,9 +831,9 @@ public sealed partial class CleanerRow : ObservableObject
     /// <summary>可信度文字标签（不含 emoji，用于卡片 pill + 矢量图标）。</summary>
     public string TrustLabel => TrustState switch
     {
-        VerificationInfo.Trust.Verified => "已实测",
-        VerificationInfo.Trust.Stale => "待复核",
-        VerificationInfo.Trust.Unverified => "未实测",
+        VerificationInfo.Trust.Verified => Loc.T("已实测"),
+        VerificationInfo.Trust.Stale => Loc.T("待复核"),
+        VerificationInfo.Trust.Unverified => Loc.T("未实测"),
         _ => "",
     };
     public bool IsTrustVerified => TrustState == VerificationInfo.Trust.Verified;
@@ -875,17 +879,17 @@ public sealed partial class CleanerRow : ObservableObject
     public bool HasTopItems => Cleaner.Items.Count > 0;
     public int HiddenItemCount => Math.Max(0, Cleaner.Items.Count - 3);
     public bool HasMoreItems => HiddenItemCount > 0;
-    public string MoreItemsText => HiddenItemCount > 0 ? $"另有 {HiddenItemCount} 项未列出…" : "";
+    public string MoreItemsText => HiddenItemCount > 0 ? Loc.F("另有 {0} 项未列出…", HiddenItemCount) : "";
 
     /// <summary>无逐项路径时的提示文案（未扫描 / 扫描未命中 / 系统接口统计）。</summary>
     public bool HasNoItemsHint => !HasTopItems && !HasScanError;
     public string NoItemsHint => HasTopItems || HasScanError
         ? ""
         : Reclaimable > 0
-            ? "此项由系统接口统计大小，不提供逐项路径。"
+            ? Loc.T("此项由系统接口统计大小，不提供逐项路径。")
             : _hasScanData
-                ? "本次扫描未命中可清理项。"
-                : "点击「扫描垃圾」后，这里会显示命中的具体路径。";
+                ? Loc.T("本次扫描未命中可清理项。")
+                : Loc.T("点击「扫描垃圾」后，这里会显示命中的具体路径。");
 
     private string _scanError = "";
     /// <summary>本条规则在最近一次扫描中失败的原因（空 = 正常）。</summary>
@@ -905,7 +909,7 @@ public sealed partial class CleanerRow : ObservableObject
         }
     }
     public bool HasScanError => !string.IsNullOrEmpty(_scanError);
-    public string ScanErrorHint => HasScanError ? $"扫描受限：{_scanError}" : "";
+    public string ScanErrorHint => HasScanError ? Loc.F("扫描受限：{0}", _scanError) : "";
 
     /// <summary>是否有任何可展开的详情内容。</summary>
     public bool HasDetails => HasImpactAfter || HasWarnings || HasTopItems || RequiresElevation || HasScanError;
@@ -924,7 +928,7 @@ public sealed partial class CleanerRow : ObservableObject
     /// <summary>单条规则扫描失败：标记"扫描受限"并归零（VM 调用；其余规则不受影响）。</summary>
     internal void ApplyScanFailure(string message)
     {
-        ScanError = string.IsNullOrWhiteSpace(message) ? "未知错误" : message;
+        ScanError = string.IsNullOrWhiteSpace(message) ? Loc.T("未知错误") : message;
         _hasScanData = false;
         Reclaimable = 0;
         RefreshScanDetails();
@@ -992,7 +996,7 @@ public sealed class VisibleCategoryGroup
     public string Icon => Source.Icon;
     public ObservableCollection<CleanerRow> Rows { get; }
     public int Count => Rows.Count;
-    public string CountText => $"{Rows.Count} 项";
+    public string CountText => Loc.F("{0} 项", Rows.Count);
     public long Reclaimable { get; }
     public bool HasReclaimable => Reclaimable > 0;
     public string ReclaimableText => Reclaimable > 0 ? SizeFormatter.Format(Reclaimable) : "";
@@ -1053,14 +1057,14 @@ internal static class CleanCategoryVisuals
     /// <summary>分类单字徽标：替代 emoji 的简洁字形。</summary>
     public static string Glyph(RuleCategory? category) => category switch
     {
-        null => "全",
-        RuleCategory.System => "系",
-        RuleCategory.Browser => "浏",
-        RuleCategory.Dev => "开",
-        RuleCategory.Chat => "聊",
-        RuleCategory.Media => "影",
-        RuleCategory.Office => "办",
-        RuleCategory.Game => "游",
-        _ => "其",
+        null => Loc.T("全"),
+        RuleCategory.System => Loc.T("系"),
+        RuleCategory.Browser => Loc.T("浏"),
+        RuleCategory.Dev => Loc.T("开"),
+        RuleCategory.Chat => Loc.T("聊"),
+        RuleCategory.Media => Loc.T("影"),
+        RuleCategory.Office => Loc.T("办"),
+        RuleCategory.Game => Loc.T("游"),
+        _ => Loc.T("其"),
     };
 }

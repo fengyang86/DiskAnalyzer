@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DiskAnalyzer.ViewModels"
+             xmlns:loc="using:DiskAnalyzer.Localization"
              x:Class="DiskAnalyzer.Views.CleanView"
              x:DataType="vm:CleanViewModel">
 
@@ -492,13 +493,13 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12" Margin="22,18,22,14">
+    <Grid x:Name="RootGrid" RowDefinitions="Auto,*,Auto" RowSpacing="12" Margin="22,18,22,14">
 
         <!-- ==================== 顶部：标题 + 横幅 + 进度 + 统计卡 ==================== -->
         <StackPanel Grid.Row="0" Spacing="10">
 
             <!-- 标题 + 操作 -->
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <Grid x:Name="HeaderGrid" RowDefinitions="Auto" ColumnDefinitions="*,Auto" ColumnSpacing="14">
                 <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="12">
                     <Border Grid.Column="0" Classes="titleBadge" VerticalAlignment="Center">
                         <PathIcon Data="{StaticResource IcoSparkles}" Width="19" Height="19"
@@ -506,36 +507,36 @@
                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="垃圾清理" Classes="h1" />
+                        <TextBlock Text="{loc:Tr '垃圾清理'}" Classes="h1" />
                         <TextBlock Classes="sub" TextWrapping="Wrap"
-                                   Text="已实测的规则库定位缓存、临时文件与卸载残留 · 先扫描再勾选，确认后才会清理" />
+                                   Text="{loc:Tr '已实测的规则库定位缓存、临时文件与卸载残留 · 先扫描再勾选，确认后才会清理'}" />
                     </StackPanel>
                 </Grid>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <StackPanel x:Name="HeaderActions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button Classes="ghost" Command="{Binding OpenRulesFolderCommand}"
-                            ToolTip.Tip="打开用户规则目录：新增/修改 JSON 规则可适配软件缓存位置变化（重启后生效）">
+                            ToolTip.Tip="{loc:Tr '打开用户规则目录：新增/修改 JSON 规则可适配软件缓存位置变化（重启后生效）'}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource IcoFolderOpen}" Width="14" Height="14" />
-                            <TextBlock Text="规则目录" Classes="btnText" />
+                            <TextBlock Text="{loc:Tr '规则目录'}" Classes="btnText" />
                         </StackPanel>
                     </Button>
                     <Button Classes="ghost" Command="{Binding CancelCommand}"
                             IsVisible="{Binding OrIsScanningCleaning}"
-                            ToolTip.Tip="取消当前扫描或清理">
+                            ToolTip.Tip="{loc:Tr '取消当前扫描或清理'}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource IcoClose}" Width="12" Height="12" />
-                            <TextBlock Text="取消" Classes="btnText" />
+                            <TextBlock Text="{loc:Tr '取消'}" Classes="btnText" />
                         </StackPanel>
                     </Button>
                     <Button Classes="soft" Command="{Binding CleanCommand}"
-                            ToolTip.Tip="清理所有已勾选且已扫描到可清理项的规则">
+                            ToolTip.Tip="{loc:Tr '清理所有已勾选且已扫描到可清理项的规则'}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource IcoTrash}" Width="14" Height="14" />
                             <TextBlock Text="{Binding CleanSelectedText}" Classes="btnText" />
                         </StackPanel>
                     </Button>
                     <Button Classes="primary" Command="{Binding ScanCommand}"
-                            ToolTip.Tip="扫描全部规则的可清理空间（与勾选状态无关）">
+                            ToolTip.Tip="{loc:Tr '扫描全部规则的可清理空间（与勾选状态无关）'}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource IcoRefresh}" Width="14" Height="14" />
                             <TextBlock Text="{Binding ScanButtonText}" Classes="btnText" />
@@ -550,8 +551,8 @@
                     <PathIcon Grid.Column="0" Data="{StaticResource IcoAdmin}" Width="14" Height="14"
                               Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Classes="bannerText" TextWrapping="Wrap"
-                               Text="当前未以管理员身份运行：系统临时文件与更新缓存可能需要提权后才能完整清理。" />
-                    <Button Grid.Column="2" Classes="ghost mini" Content="以管理员重启"
+                               Text="{loc:Tr '当前未以管理员身份运行：系统临时文件与更新缓存可能需要提权后才能完整清理。'}" />
+                    <Button Grid.Column="2" Classes="ghost mini" Content="{loc:Tr '以管理员重启'}"
                             Command="{Binding RestartElevatedCommand}" />
                 </Grid>
             </Border>
@@ -598,36 +599,36 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <PathIcon Data="{StaticResource IcoShieldCheck}" Width="14" Height="14"
                               Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
-                    <TextBlock Classes="bannerText" Text="很干净，没有发现可清理的垃圾。" />
+                    <TextBlock Classes="bannerText" Text="{loc:Tr '很干净，没有发现可清理的垃圾。'}" />
                 </StackPanel>
             </Border>
 
             <!-- 统计卡 -->
-            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
-                <Border Grid.Column="0" Classes="card statCard">
+            <Grid x:Name="CleanStatsGrid" ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
+                <Border x:Name="CleanStatCard0" Grid.Column="0" Classes="card statCard">
                     <StackPanel Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="可释放" Classes="sectionLabel" />
+                        <TextBlock Text="{loc:Tr '可释放'}" Classes="sectionLabel" />
                         <TextBlock Text="{Binding ReclaimableCardText}" Classes="statValue accentValue" />
                         <TextBlock Text="{Binding ReclaimableHintText}" Classes="muted" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="1" Classes="card statCard">
+                <Border x:Name="CleanStatCard1" Grid.Column="1" Classes="card statCard">
                     <StackPanel Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="已选" Classes="sectionLabel" />
+                        <TextBlock Text="{loc:Tr '已选'}" Classes="sectionLabel" />
                         <TextBlock Text="{Binding SelectedCountText}" Classes="statValue" />
                         <TextBlock Text="{Binding SelectedHintText}" Classes="muted" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="2" Classes="card statCard">
+                <Border x:Name="CleanStatCard2" Grid.Column="2" Classes="card statCard">
                     <StackPanel Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="已释放累计" Classes="sectionLabel" />
+                        <TextBlock Text="{loc:Tr '已释放累计'}" Classes="sectionLabel" />
                         <TextBlock Text="{Binding TotalFreedText}" Classes="statValue successValue" />
-                        <TextBlock Text="本次会话累计" Classes="muted" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{loc:Tr '本次会话累计'}" Classes="muted" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="3" Classes="card statCard">
+                <Border x:Name="CleanStatCard3" Grid.Column="3" Classes="card statCard">
                     <StackPanel Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="规则库" Classes="sectionLabel" />
+                        <TextBlock Text="{loc:Tr '规则库'}" Classes="sectionLabel" />
                         <TextBlock Text="{Binding LibrarySummaryText}" Classes="statValue smallValue" />
                         <TextBlock Text="{Binding LibraryDetailText}" Classes="muted" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
@@ -636,12 +637,16 @@
         </StackPanel>
 
         <!-- ==================== 主体：分类导航 + 工具栏 + 卡片列表 ==================== -->
-        <Grid Grid.Row="1" ColumnDefinitions="190,*" ColumnSpacing="14">
+        <Grid x:Name="BodyGrid" Grid.Row="1" ColumnSpacing="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="190" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
             <!-- 左侧分类导航 -->
             <Border Grid.Column="0" Classes="card" Padding="8,12">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="分类" Classes="sectionLabel" Margin="8,0,0,8" />
+                    <TextBlock DockPanel.Dock="Top" Text="{loc:Tr '分类'}" Classes="sectionLabel" Margin="8,0,0,8" />
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl ItemsSource="{Binding Categories}">
                             <ItemsControl.ItemTemplate>
@@ -685,16 +690,17 @@
                 <StackPanel Grid.Row="0" Spacing="8">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <!-- 搜索框 -->
-                        <Border Grid.Column="0" Classes="searchBox" Width="300" HorizontalAlignment="Left">
+                        <Border x:Name="CleanSearchCapsule" Grid.Column="0" Classes="searchBox" Width="300" HorizontalAlignment="Left">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                 <PathIcon Grid.Column="0" Data="{StaticResource IcoSearch}" Width="15" Height="15"
                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="1" Classes="borderless" Text="{Binding SearchText, Mode=TwoWay}"
-                                         PlaceholderText="搜索规则、软件名或说明…"
+                                         PlaceholderText="{loc:Tr '搜索规则、软件名或说明…'}"
                                          FontSize="13.5" VerticalAlignment="Center" />
                                 <Button Grid.Column="2" Classes="ghost icon" Width="24" Height="24" MinHeight="24"
                                         Padding="0" Command="{Binding ClearSearchCommand}"
-                                        IsVisible="{Binding HasSearchText}" ToolTip.Tip="清空搜索">
+                                        IsVisible="{Binding HasSearchText}" ToolTip.Tip="{loc:Tr '清空搜索'}"
+                                        AutomationProperties.Name="{loc:Tr '清空搜索'}">
                                     <PathIcon Data="{StaticResource IcoClose}" Width="11" Height="11" />
                                 </Button>
                             </Grid>
@@ -702,15 +708,15 @@
 
                         <!-- 快捷勾选 + 结果数 -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                            <Button Classes="ghost mini" Content="全选" Command="{Binding CheckAllCommand}"
+                            <Button Classes="ghost mini" Content="{loc:Tr '全选'}" Command="{Binding CheckAllCommand}"
                                     IsEnabled="{Binding CanModifySelection}"
-                                    ToolTip.Tip="勾选当前筛选结果中可见的全部规则（含危险项，清理前仍需确认）；被筛选隐藏的已选项保留不动" />
-                            <Button Classes="ghost mini" Content="仅安全" Command="{Binding CheckSafeOnlyCommand}"
+                                    ToolTip.Tip="{loc:Tr '勾选当前筛选结果中可见的全部规则（含危险项，清理前仍需确认）；被筛选隐藏的已选项保留不动'}" />
+                            <Button Classes="ghost mini" Content="{loc:Tr '仅安全'}" Command="{Binding CheckSafeOnlyCommand}"
                                     IsEnabled="{Binding CanModifySelection}"
-                                    ToolTip.Tip="当前筛选结果中只勾选安全级规则（不影响隐藏行）" />
-                            <Button Classes="ghost mini" Content="全不选" Command="{Binding UncheckAllCommand}"
+                                    ToolTip.Tip="{loc:Tr '当前筛选结果中只勾选安全级规则（不影响隐藏行）'}" />
+                            <Button Classes="ghost mini" Content="{loc:Tr '全不选'}" Command="{Binding UncheckAllCommand}"
                                     IsEnabled="{Binding CanModifySelection}"
-                                    ToolTip.Tip="取消勾选当前筛选结果中可见的规则（不影响隐藏行）" />
+                                    ToolTip.Tip="{loc:Tr '取消勾选当前筛选结果中可见的规则（不影响隐藏行）'}" />
                             <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}"
                                     Margin="7,0" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding ResultCountText}" Classes="muted"
@@ -720,27 +726,27 @@
 
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="风险" Classes="muted" VerticalAlignment="Center" Margin="2,0,2,0" />
+                            <TextBlock Text="{loc:Tr '风险'}" Classes="muted" VerticalAlignment="Center" Margin="2,0,2,0" />
                             <Button Classes="chip" Classes.active="{Binding IsRiskAllSelected}"
-                                    Content="全部" Command="{Binding SetRiskFilterCommand}" CommandParameter="All" />
+                                    Content="{loc:Tr '全部'}" Command="{Binding SetRiskFilterCommand}" CommandParameter="All" />
                             <Button Classes="chip riskSafe" Classes.active="{Binding IsRiskSafeSelected}"
-                                    Content="安全" Command="{Binding SetRiskFilterCommand}" CommandParameter="Safe" />
+                                    Content="{loc:Tr '安全'}" Command="{Binding SetRiskFilterCommand}" CommandParameter="Safe" />
                             <Button Classes="chip riskCaution" Classes.active="{Binding IsRiskCautionSelected}"
-                                    Content="谨慎" Command="{Binding SetRiskFilterCommand}" CommandParameter="Caution" />
+                                    Content="{loc:Tr '谨慎'}" Command="{Binding SetRiskFilterCommand}" CommandParameter="Caution" />
                             <Button Classes="chip riskDangerous" Classes.active="{Binding IsRiskDangerousSelected}"
-                                    Content="危险" Command="{Binding SetRiskFilterCommand}" CommandParameter="Dangerous" />
+                                    Content="{loc:Tr '危险'}" Command="{Binding SetRiskFilterCommand}" CommandParameter="Dangerous" />
                             <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}"
                                     Margin="4,0" VerticalAlignment="Center" />
                             <Button Classes="chip" Classes.active="{Binding OnlyVerified}"
                                     Command="{Binding ToggleOnlyVerifiedCommand}"
-                                    ToolTip.Tip="只显示经过实测且在时效内的规则">
+                                    ToolTip.Tip="{loc:Tr '只显示经过实测且在时效内的规则'}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon Data="{StaticResource IcoShieldCheck}" Width="13" Height="13" />
-                                    <TextBlock Text="仅已实测" Classes="btnText" FontSize="12" />
+                                    <TextBlock Text="{loc:Tr '仅已实测'}" Classes="btnText" FontSize="12" />
                                 </StackPanel>
                             </Button>
                         </StackPanel>
-                        <Button Grid.Column="1" Classes="ghost mini" Content="清除筛选"
+                        <Button Grid.Column="1" Classes="ghost mini" Content="{loc:Tr '清除筛选'}"
                                 Command="{Binding ClearFiltersCommand}"
                                 IsVisible="{Binding HasActiveFilters}" VerticalAlignment="Center" />
                     </Grid>
@@ -837,7 +843,7 @@
                                                                             <StackPanel Orientation="Horizontal" Spacing="4">
                                                                                 <PathIcon Data="{StaticResource IcoLock}" Width="10" Height="10"
                                                                                           Foreground="{DynamicResource WarningBrush}" />
-                                                                                <TextBlock Text="需提权" Classes="pillText elevation" />
+                                                                                <TextBlock Text="{loc:Tr '需提权'}" Classes="pillText elevation" />
                                                                             </StackPanel>
                                                                         </Border>
                                                                         <!-- 扫描受限 pill -->
@@ -847,7 +853,7 @@
                                                                             <StackPanel Orientation="Horizontal" Spacing="4">
                                                                                 <PathIcon Data="{StaticResource IcoWarning}" Width="10" Height="10"
                                                                                           Foreground="{DynamicResource WarningBrush}" />
-                                                                                <TextBlock Text="扫描受限" Classes="pillText elevation" />
+                                                                                <TextBlock Text="{loc:Tr '扫描受限'}" Classes="pillText elevation" />
                                                                             </StackPanel>
                                                                         </Border>
                                                                     </WrapPanel>
@@ -858,7 +864,7 @@
                                                                             HorizontalAlignment="Right" MinWidth="84" Spacing="1">
                                                                     <TextBlock Text="{Binding ReclaimableText}" Classes="sizeValue"
                                                                                Classes.hasValue="{Binding HasReclaimable}" />
-                                                                    <TextBlock Text="可释放" Classes="muted" FontSize="10"
+                                                                    <TextBlock Text="{loc:Tr '可释放'}" Classes="muted" FontSize="10"
                                                                                HorizontalAlignment="Right"
                                                                                IsVisible="{Binding HasReclaimable}" />
                                                                 </StackPanel>
@@ -867,7 +873,8 @@
                                                                 <Button Grid.Column="2" Classes="ghost icon expandBtn"
                                                                         Command="{Binding ToggleDetailsCommand}"
                                                                         VerticalAlignment="Center"
-                                                                        ToolTip.Tip="展开/收起详情">
+                                                                        AutomationProperties.Name="{loc:Tr '展开或收起详情'}"
+                                                                        ToolTip.Tip="{loc:Tr '展开/收起详情'}">
                                                                     <Grid>
                                                                         <PathIcon Data="{StaticResource IcoChevronDown}" Width="16" Height="16"
                                                                                   IsVisible="{Binding !IsDetailsOpen}" />
@@ -883,12 +890,12 @@
                                                                 <StackPanel Spacing="8">
                                                                     <!-- 清理影响 -->
                                                                     <StackPanel Spacing="3" IsVisible="{Binding HasImpactAfter}">
-                                                                        <TextBlock Text="清理影响" Classes="sectionLabel" />
+                                                                        <TextBlock Text="{loc:Tr '清理影响'}" Classes="sectionLabel" />
                                                                         <TextBlock Text="{Binding ImpactAfter}" Classes="detailText" />
                                                                     </StackPanel>
                                                                     <!-- 注意事项 -->
                                                                     <StackPanel Spacing="3" IsVisible="{Binding HasWarnings}">
-                                                                        <TextBlock Text="注意事项" Classes="sectionLabel" />
+                                                                        <TextBlock Text="{loc:Tr '注意事项'}" Classes="sectionLabel" />
                                                                         <ItemsControl ItemsSource="{Binding Warnings}">
                                                                             <ItemsControl.ItemTemplate>
                                                                                 <DataTemplate x:DataType="x:String">
@@ -905,7 +912,7 @@
                                                                     </StackPanel>
                                                                     <!-- 扫描命中的项目（前 3 项） -->
                                                                     <StackPanel Spacing="3" IsVisible="{Binding HasTopItems}">
-                                                                        <TextBlock Text="扫描命中（按大小前 3 项）" Classes="sectionLabel" />
+                                                                        <TextBlock Text="{loc:Tr '扫描命中（按大小前 3 项）'}" Classes="sectionLabel" />
                                                                         <ItemsControl ItemsSource="{Binding TopItems}">
                                                                             <ItemsControl.ItemTemplate>
                                                                                 <DataTemplate x:DataType="x:String">
@@ -936,7 +943,7 @@
                                                                                   Foreground="{DynamicResource WarningBrush}"
                                                                                   VerticalAlignment="Top" Margin="0,2,0,0" />
                                                                         <TextBlock Classes="detailText"
-                                                                                   Text="需以管理员身份运行才能完整清理此项；可在页面右上角「以管理员重启」。" />
+                                                                                   Text="{loc:Tr '需以管理员身份运行才能完整清理此项；可在页面右上角「以管理员重启」。'}" />
                                                                     </StackPanel>
                                                                 </StackPanel>
                                                             </Border>
@@ -962,11 +969,11 @@
                                           Foreground="{DynamicResource AccentTextBrush}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Text="没有符合筛选条件的清理项" FontWeight="SemiBold" FontSize="14"
+                            <TextBlock Text="{loc:Tr '没有符合筛选条件的清理项'}" FontWeight="SemiBold" FontSize="14"
                                        HorizontalAlignment="Center" />
                             <TextBlock Classes="sub" HorizontalAlignment="Center" TextAlignment="Center"
-                                       Text="换个关键词，或清除筛选查看全部规则。" />
-                            <Button Classes="soft" Content="清除筛选" Command="{Binding ClearFiltersCommand}"
+                                       Text="{loc:Tr '换个关键词，或清除筛选查看全部规则。'}" />
+                            <Button Classes="soft" Content="{loc:Tr '清除筛选'}" Command="{Binding ClearFiltersCommand}"
                                     HorizontalAlignment="Center" Margin="0,4,0,0" MinWidth="96" />
                         </StackPanel>
                     </Border>
@@ -982,7 +989,7 @@
                        Foreground="{DynamicResource TextMutedBrush}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
-                        ToolTip.Tip="当前磁盘分析的路径（清理后自动重新分析）">
+                        ToolTip.Tip="{loc:Tr '当前磁盘分析的路径（清理后自动重新分析）'}">
                 <PathIcon Data="{StaticResource IcoFolder}" Width="11" Height="11"
                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding AnalysisPathText}" Classes="muted"

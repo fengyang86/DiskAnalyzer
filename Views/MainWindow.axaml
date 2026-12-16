@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:DiskAnalyzer.ViewModels"
         xmlns:views="using:DiskAnalyzer.Views"
+        xmlns:loc="using:DiskAnalyzer.Localization"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="780"
@@ -9,92 +10,163 @@
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/app.ico"
         Width="1200" Height="780"
-        MinWidth="1020" MinHeight="660"
-        Title="DiskAnalyzer · 磁盘空间分析器"
+        MinWidth="880" MinHeight="580"
+        Title="{loc:Tr 'DiskAnalyzer · 磁盘空间分析器'}"
         Background="{DynamicResource WindowBackdropBrush}"
         RequestedThemeVariant="Dark">
 
-            <Window.KeyBindings>
+    <Window.Styles>
+        <!-- Compact sidebar mode (toggled from code-behind when the window is narrow / high DPI):
+             keep the icon rail usable and hide text labels, with tooltips carrying the names. -->
+        <Style Selector="Grid.compact TextBlock.sideOnly">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Grid.compact StackPanel#BrandPanel">
+            <Setter Property="Margin" Value="0,0,0,16" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Grid.compact Image#BrandImage">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+        </Style>
+        <Style Selector="Grid.compact DockPanel#SidebarDock">
+            <Setter Property="Margin" Value="8,14,8,12" />
+        </Style>
+        <Style Selector="Grid.compact Button.nav">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Grid.compact Border#FooterBox">
+            <Setter Property="Padding" Value="6" />
+        </Style>
+        <Style Selector="Grid.compact StackPanel#FooterStatus">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Grid.compact Button#RestartElevatedBtn">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Grid.compact ProgressBar#StatusProgress">
+            <Setter Property="Width" Value="72" />
+        </Style>
+    </Window.Styles>
+
+    <Window.KeyBindings>
                 <KeyBinding Gesture="Ctrl+1" Command="{Binding NavigateCommand}" CommandParameter="Analyze" />
         <KeyBinding Gesture="Ctrl+2" Command="{Binding NavigateCommand}" CommandParameter="Treemap" />
         <KeyBinding Gesture="Ctrl+3" Command="{Binding NavigateCommand}" CommandParameter="Clean" />
         <KeyBinding Gesture="Ctrl+4" Command="{Binding NavigateCommand}" CommandParameter="Assistant" />
     </Window.KeyBindings>
 
-    <Grid ColumnDefinitions="212,*">
+    <Grid x:Name="RootGrid">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="212" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
         <!-- ================= Sidebar ================= -->
-        <Border Grid.Column="0" Background="{DynamicResource SidebarBrush}"
+        <Border Grid.Column="0" x:Name="Sidebar" Background="{DynamicResource SidebarBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
-            <DockPanel Margin="14,20,14,16">
+            <DockPanel x:Name="SidebarDock" Margin="14,20,14,16">
 
                 <!-- Brand -->
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="11" Margin="6,0,0,26">
-                    <Image Width="42" Height="42" VerticalAlignment="Center"
+                <StackPanel x:Name="BrandPanel" DockPanel.Dock="Top" Orientation="Horizontal" Spacing="11" Margin="6,0,0,26">
+                    <Image x:Name="BrandImage" Width="42" Height="42" VerticalAlignment="Center"
                            Source="avares://DiskAnalyzer/Assets/app-icon-128.png" />
                     <StackPanel VerticalAlignment="Center" Spacing="2">
-                        <TextBlock Text="DiskAnalyzer" FontSize="15.5" FontWeight="Bold" />
-                        <TextBlock Text="STORAGE INTELLIGENCE" FontSize="8.5" FontWeight="SemiBold"
+                        <TextBlock Classes="sideOnly" Text="DiskAnalyzer" FontSize="15.5" FontWeight="Bold" />
+                        <TextBlock Classes="sideOnly" Text="STORAGE INTELLIGENCE" FontSize="8.5" FontWeight="SemiBold"
                                    LetterSpacing="1.5" Foreground="{DynamicResource TextMutedBrush}" />
                     </StackPanel>
                 </StackPanel>
 
                 <!-- Elevation / footer -->
-                <Border DockPanel.Dock="Bottom" Padding="12" CornerRadius="12"
+                <Border DockPanel.Dock="Bottom" x:Name="FooterBox" Padding="12" CornerRadius="12"
                         Background="{DynamicResource BgSurfaceBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                     <StackPanel Spacing="8">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
+                        <!-- UI language: saved immediately; a new language is applied after restart. -->
+                        <ComboBox ItemsSource="{Binding LanguageLabels}" SelectedIndex="{Binding SelectedLanguageIndex}"
+                                  IsVisible="{Binding ShowLanguageCombo}" MinHeight="30" FontSize="11.5" Padding="8,4"
+                                  ToolTip.Tip="{Binding LanguageSwitchTip}" AutomationProperties.Name="{Binding LanguageSwitchTip}" />
+                        <TextBlock Text="{Binding LanguageRestartHint}" IsVisible="{Binding ShowLanguageRestartHint}"
+                                   FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource AccentTextBrush}" />
+                        <Button Classes="soft" Padding="6,4" MinHeight="28" FontSize="10.5" HorizontalAlignment="Stretch"
+                                IsVisible="{Binding ShowLanguageRestartButton}" Command="{Binding RestartAppCommand}"
+                                Content="{Binding RestartNowText}" />
+                        <Button Classes="ghost" Width="34" Height="30" MinWidth="34" MinHeight="30" Padding="0"
+                                HorizontalAlignment="Center" IsVisible="{Binding ShowLanguageCompactButton}"
+                                Command="{Binding CycleLanguageCommand}"
+                                ToolTip.Tip="{Binding LanguageCycleTip}" AutomationProperties.Name="{Binding LanguageCycleTip}">
+                            <TextBlock Text="{Binding LanguageShortLabel}" FontSize="11" FontWeight="SemiBold" />
+                        </Button>
+                        <Button Classes="ghost" Width="34" Height="30" MinWidth="34" MinHeight="30" Padding="0"
+                                HorizontalAlignment="Center" IsVisible="{Binding ShowLanguageCompactRestartButton}"
+                                Command="{Binding RestartAppCommand}"
+                                ToolTip.Tip="{Binding RestartNowText}" AutomationProperties.Name="{Binding RestartNowText}">
+                            <PathIcon Data="{StaticResource IcoRefresh}" Width="13" Height="13" />
+                        </Button>
+
+                        <StackPanel x:Name="FooterStatus" Orientation="Horizontal" Spacing="7">
                             <PathIcon Data="{StaticResource IcoShieldCheck}" Width="14" Height="14"
                                       Foreground="{DynamicResource SuccessBrush}" IsVisible="{Binding IsElevated}" />
                             <PathIcon Data="{StaticResource IcoShield}" Width="14" Height="14"
                                       Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsNotElevated}" />
-                            <TextBlock Text="管理员模式" FontSize="11.5" FontWeight="SemiBold" IsVisible="{Binding IsElevated}" />
-                            <TextBlock Text="标准权限" FontSize="11.5" FontWeight="SemiBold" IsVisible="{Binding IsNotElevated}" />
+                            <TextBlock Text="{loc:Tr '管理员模式'}" FontSize="11.5" FontWeight="SemiBold" IsVisible="{Binding ShowAdminModeLabel}" />
+                            <TextBlock Text="{loc:Tr '标准权限'}" FontSize="11.5" FontWeight="SemiBold" IsVisible="{Binding ShowStandardModeLabel}" />
                         </StackPanel>
-                        <TextBlock Text="提权后可清理系统临时文件与更新缓存" FontSize="10"
+                        <TextBlock Text="{loc:Tr '提权后可清理系统临时文件与更新缓存'}" FontSize="10"
                                    Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
-                                   IsVisible="{Binding IsNotElevated}" />
-                        <Button Classes="soft" Padding="8,5" MinHeight="28" FontSize="11" HorizontalAlignment="Stretch"
+                                   IsVisible="{Binding ShowElevateHint}" />
+                        <Button x:Name="RestartElevatedBtn" Classes="soft" Padding="8,5" MinHeight="28" FontSize="11" HorizontalAlignment="Stretch"
                                 Command="{Binding RestartElevatedCommand}" IsVisible="{Binding IsNotElevated}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <PathIcon Data="{StaticResource IcoAdmin}" Width="13" Height="13" />
-                                <TextBlock Text="以管理员重启" FontSize="11" />
+                                <TextBlock Text="{loc:Tr '以管理员重启'}" FontSize="11" IsVisible="{Binding ShowRestartElevatedText}" />
                             </StackPanel>
                         </Button>
-                        <TextBlock Text="v1.0 · 本地隐私优先" FontSize="9.5" Foreground="{DynamicResource TextMutedBrush}"
-                                   IsVisible="{Binding IsElevated}" />
+                        <TextBlock Text="{loc:Tr 'v1.0 · 本地隐私优先'}" FontSize="9.5" Foreground="{DynamicResource TextMutedBrush}"
+                                   IsVisible="{Binding ShowVersionLine}" />
                     </StackPanel>
                 </Border>
 
                 <!-- Navigation -->
                 <StackPanel Spacing="4">
-                    <TextBlock Text="工作台" Classes="sectionLabel" Margin="12,0,0,8" />
+                    <TextBlock Classes="sectionLabel sideOnly" Text="{loc:Tr '工作台'}" Margin="12,0,0,8" />
 
                     <Button Classes="nav" Classes.active="{Binding IsAnalyzePage}"
                             Command="{Binding NavigateCommand}" CommandParameter="Analyze"
-                            ToolTip.Tip="空间分析（Ctrl+1）">
+                            AutomationProperties.Name="{loc:Tr '空间分析（Ctrl+1）'}"
+                            ToolTip.Tip="{loc:Tr '空间分析（Ctrl+1）'}">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Data="{StaticResource IcoAnalyze}" Width="17" Height="17" />
-                            <TextBlock Text="空间分析" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock Classes="sideOnly" Text="{loc:Tr '空间分析'}" FontSize="13" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
                     <Button Classes="nav" Classes.active="{Binding IsTreemapPage}"
                             Command="{Binding NavigateCommand}" CommandParameter="Treemap"
-                            ToolTip.Tip="空间方块图（Ctrl+2）">
+                            AutomationProperties.Name="{loc:Tr '空间方块图（Ctrl+2）'}"
+                            ToolTip.Tip="{loc:Tr '空间方块图（Ctrl+2）'}">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Data="{StaticResource IcoTreemap}" Width="17" Height="17" />
-                            <TextBlock Text="空间方块图" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock Classes="sideOnly" Text="{loc:Tr '空间方块图'}" FontSize="13" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
                     <Button Classes="nav" Classes.active="{Binding IsCleanPage}"
                             Command="{Binding NavigateCommand}" CommandParameter="Clean"
-                            ToolTip.Tip="垃圾清理（Ctrl+3）">
+                            AutomationProperties.Name="{loc:Tr '垃圾清理（Ctrl+3）'}"
+                            ToolTip.Tip="{loc:Tr '垃圾清理（Ctrl+3）'}">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Data="{StaticResource IcoSparkles}" Width="17" Height="17" />
-                            <TextBlock Text="垃圾清理" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock Classes="sideOnly" Text="{loc:Tr '垃圾清理'}" FontSize="13" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -102,10 +174,11 @@
 
                     <Button Classes="nav" Classes.active="{Binding IsAssistantPage}"
                             Command="{Binding NavigateCommand}" CommandParameter="Assistant"
-                            ToolTip.Tip="AI 诊断助手（Ctrl+4）">
+                            AutomationProperties.Name="{loc:Tr 'AI 诊断助手（Ctrl+4）'}"
+                            ToolTip.Tip="{loc:Tr 'AI 诊断助手（Ctrl+4）'}">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Data="{StaticResource IcoBot}" Width="17" Height="17" />
-                            <TextBlock Text="AI 诊断" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock Classes="sideOnly" Text="{loc:Tr 'AI 诊断'}" FontSize="13" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -118,17 +191,18 @@
             <Border DockPanel.Dock="Bottom" Height="36" Padding="22,0"
                     Background="{DynamicResource BgDeepBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
-                <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
                         <Ellipse Width="6" Height="6" VerticalAlignment="Center"
                                  Fill="{DynamicResource AccentBrush}" />
-                        <TextBlock Text="{Binding ShellStatusText}" FontSize="11.5"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding ShellStatusText}" FontSize="11.5"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding ShellStatusText}" />
+                    </Grid>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ProgressText}" FontSize="11" VerticalAlignment="Center"
+                        <TextBlock x:Name="StatusProgressText" Text="{Binding ProgressText}" FontSize="11" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsScanning}" />
-                        <ProgressBar Width="150" Height="4" Minimum="0" Maximum="100"
+                        <ProgressBar x:Name="StatusProgress" Width="150" Height="4" Minimum="0" Maximum="100"
                                      Value="{Binding ScanPercent}" IsIndeterminate="{Binding !IsPercentKnown}"
                                      VerticalAlignment="Center" IsVisible="{Binding IsScanning}" />
                     </StackPanel>
@@ -160,8 +234,8 @@
                         BorderBrush="#23445F" BorderThickness="1" HorizontalAlignment="Center">
                     <PathIcon Data="{StaticResource IcoFolderOpen}" Width="38" Height="38" Foreground="{DynamicResource AccentTextBrush}" />
                 </Border>
-                <TextBlock Text="松开鼠标，立即分析此文件夹" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                <TextBlock Text="只读取文件元数据，不会修改任何内容" Classes="sub" HorizontalAlignment="Center" />
+                <TextBlock Text="{loc:Tr '松开鼠标，立即分析此文件夹'}" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="{loc:Tr '只读取文件元数据，不会修改任何内容'}" Classes="sub" HorizontalAlignment="Center" />
             </StackPanel>
         </Border>
 

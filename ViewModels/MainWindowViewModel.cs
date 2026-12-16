@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -9,6 +10,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DiskAnalyzer.Models;
+using DiskAnalyzer.Localization;
 using DiskAnalyzer.Services;
 using DiskAnalyzer.Services.Mft;
 
@@ -95,12 +97,12 @@ public partial class MainWindowViewModel : ViewModelBase
             path = Path.GetDirectoryName(path) ?? path;
         if (!Directory.Exists(path))
         {
-            ShowToast("仅支持分析文件夹路径");
+            ShowToast(Loc.T("仅支持分析文件夹路径"));
             return;
         }
         if (!CanScan())
         {
-            ShowToast("正在扫描中，请稍候或先取消当前扫描");
+            ShowToast(Loc.T("正在扫描中，请稍候或先取消当前扫描"));
             return;
         }
         ActivePage = AppPage.Analyze;
@@ -112,15 +114,15 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty] private string? _selectedPath;
     [ObservableProperty] private bool _isScanning;
-    [ObservableProperty] private string _statusText = "选择一个磁盘或目录开始扫描";
+    [ObservableProperty] private string _statusText = Loc.T("选择一个磁盘或目录开始扫描");
 
     /// <summary>Bottom-bar text: the live scan status on the analysis page, a quiet hint elsewhere.</summary>
     public string ShellStatusText => ActivePage switch
     {
         AppPage.Analyze => StatusText,
-        AppPage.Treemap => "方块图 · 悬停查看完整路径，点击方块下钻，顶部返回上级",
-        AppPage.Clean => "垃圾清理 · 扫描 → 勾选 → 确认清理（优先进入回收站，可撤销）",
-        _ => "AI 诊断 · 只读诊断与建议；删除永远在「垃圾清理」页由你确认",
+        AppPage.Treemap => Loc.T("方块图 · 悬停查看完整路径，点击方块下钻，顶部返回上级"),
+        AppPage.Clean => Loc.T("垃圾清理 · 扫描 → 勾选 → 确认清理（优先进入回收站，可撤销）"),
+        _ => Loc.T("AI 诊断 · 只读诊断与建议；删除永远在「垃圾清理」页由你确认"),
     };
     partial void OnStatusTextChanged(string value) => OnPropertyChanged(nameof(ShellStatusText));
     // 列表页顶部的总览统计（扫描完成后填充）。
@@ -147,7 +149,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>Engine choice in the analysis page: 0 = auto, 1 = force MFT, 2 = directory enumeration.</summary>
     [ObservableProperty] private int _selectedEngineIndex;
-    public IReadOnlyList<string> EngineLabels { get; } = new[] { "引擎：自动", "引擎：MFT 快速", "引擎：目录枚举" };
+    public IReadOnlyList<string> EngineLabels { get; } = new[] { Loc.T("引擎：自动"), Loc.T("引擎：MFT 快速"), Loc.T("引擎：目录枚举") };
 
     private MftScanPreference EnginePreference => SelectedEngineIndex switch
     {
@@ -167,6 +169,93 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private bool _isElevated = ElevationService.IsRunningAsAdministrator();
     public bool IsNotElevated => !IsElevated;
 
+    /// <summary>Set by MainWindow when the window is narrow: sidebar collapses to an icon rail.</summary>
+    [ObservableProperty] private bool _isCompactLayout;
+    partial void OnIsCompactLayoutChanged(bool value)
+    {
+        NotifyShellTextVisibility();
+        NotifyLanguageVisibility();
+    }
+    partial void OnIsElevatedChanged(bool value) => NotifyShellTextVisibility();
+    private void NotifyShellTextVisibility()
+    {
+        OnPropertyChanged(nameof(ShowAdminModeLabel));
+        OnPropertyChanged(nameof(ShowStandardModeLabel));
+        OnPropertyChanged(nameof(ShowElevateHint));
+        OnPropertyChanged(nameof(ShowVersionLine));
+        OnPropertyChanged(nameof(ShowRestartElevatedText));
+    }
+    public bool ShowAdminModeLabel => IsElevated && !IsCompactLayout;
+    public bool ShowStandardModeLabel => !IsElevated && !IsCompactLayout;
+    public bool ShowElevateHint => !IsElevated && !IsCompactLayout;
+    public bool ShowVersionLine => IsElevated && !IsCompactLayout;
+    public bool ShowRestartElevatedText => !IsElevated && !IsCompactLayout;
+
+    // ------------------------------------------------------------- language / i18n
+    // 界面语言在启动时确定（Loc.Initialize）。切换语言后保存偏好并提示重启应用生效。
+    public IReadOnlyList<string> LanguageLabels { get; } = Loc.Languages.Select(l => l.DisplayName).ToList();
+
+    [ObservableProperty] private int _selectedLanguageIndex =
+        Math.Max(0, Loc.Languages.ToList().FindIndex(l => string.Equals(l.Code, Loc.CurrentLanguage, StringComparison.OrdinalIgnoreCase)));
+    [ObservableProperty] private bool _restartRequiredForLanguage;
+
+    partial void OnSelectedLanguageIndexChanged(int value)
+    {
+        if (value < 0 || value >= Loc.Languages.Count) return;
+        var code = Loc.Languages[value].Code;
+        var prefs = AppPreferences.Load();
+        prefs.Language = code;
+        AppPreferences.Save(prefs);
+        RestartRequiredForLanguage = !string.Equals(code, Loc.CurrentLanguage, StringComparison.OrdinalIgnoreCase);
+        OnPropertyChanged(nameof(LanguageShortLabel));
+    }
+
+    partial void OnRestartRequiredForLanguageChanged(bool value) => NotifyLanguageVisibility();
+
+    private void NotifyLanguageVisibility()
+    {
+        OnPropertyChanged(nameof(ShowLanguageCombo));
+        OnPropertyChanged(nameof(ShowLanguageRestartHint));
+        OnPropertyChanged(nameof(ShowLanguageRestartButton));
+        OnPropertyChanged(nameof(ShowLanguageCompactButton));
+        OnPropertyChanged(nameof(ShowLanguageCompactRestartButton));
+    }
+
+    public bool ShowLanguageCombo => !IsCompactLayout;
+    public bool ShowLanguageRestartHint => RestartRequiredForLanguage && !IsCompactLayout;
+    public bool ShowLanguageRestartButton => RestartRequiredForLanguage && !IsCompactLayout;
+    public bool ShowLanguageCompactButton => IsCompactLayout;
+    public bool ShowLanguageCompactRestartButton => RestartRequiredForLanguage && IsCompactLayout;
+    /// <summary>Compact rail label: shows the *other* language's short name (click to switch).</summary>
+    public string LanguageShortLabel => Loc.CurrentLanguage == Loc.English ? "中" : "EN";
+    public string LanguageSwitchTip => Loc.T("界面语言（切换后需重启应用生效）");
+    public string LanguageCycleTip => Loc.T("切换界面语言（重启后生效）");
+    public string LanguageRestartHint => Loc.T("语言已保存，重启后生效。");
+    public string RestartNowText => Loc.T("立即重启");
+
+    [RelayCommand]
+    private void CycleLanguage()
+    {
+        if (Loc.Languages.Count <= 1) return;
+        SelectedLanguageIndex = (SelectedLanguageIndex + 1) % Loc.Languages.Count;
+    }
+
+    [RelayCommand]
+    private void RestartApp()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe))
+                System.Diagnostics.Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+            Environment.Exit(0);
+        }
+        catch
+        {
+            ShowToast(Loc.T("重启失败，请手动关闭并重新打开应用。"));
+        }
+    }
+
     /// <summary>True when the NTFS MFT fast scanner is available in this process.</summary>
     public bool IsMftAccelerationReady => MftDiskScanner.CanAttempt;
 
@@ -183,7 +272,7 @@ public partial class MainWindowViewModel : ViewModelBase
         }
         else
         {
-            ShowToast("提权失败或被取消。");
+        ShowToast(Loc.T("提权失败或被取消。"));
         }
     }
 
@@ -195,14 +284,14 @@ public partial class MainWindowViewModel : ViewModelBase
 
     public List<SortOption> SortOptions { get; } = new()
     {
-        new("大小（降序）", SortKey.Size, false),
-        new("大小（升序）", SortKey.Size, true),
-        new("名称（A→Z）", SortKey.Name, true),
-        new("名称（Z→A）", SortKey.Name, false),
-        new("修改时间（新→旧）", SortKey.Modified, false),
-        new("修改时间（旧→新）", SortKey.Modified, true),
-        new("扩展名（A→Z）", SortKey.Extension, true),
-        new("扩展名（Z→A）", SortKey.Extension, false),
+        new(Loc.T("大小（降序）"), SortKey.Size, false),
+        new(Loc.T("大小（升序）"), SortKey.Size, true),
+        new(Loc.T("名称（A→Z）"), SortKey.Name, true),
+        new(Loc.T("名称（Z→A）"), SortKey.Name, false),
+        new(Loc.T("修改时间（新→旧）"), SortKey.Modified, false),
+        new(Loc.T("修改时间（旧→新）"), SortKey.Modified, true),
+        new(Loc.T("扩展名（A→Z）"), SortKey.Extension, true),
+        new(Loc.T("扩展名（Z→A）"), SortKey.Extension, false),
     };
 
     private SortOption _selectedSort = null!;
@@ -268,7 +357,9 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private string _filterText = "";
     [ObservableProperty] private string _filterSummary = "";
     public bool HasFilterSummary => FilterSummary.Length > 0;
-    public bool IsFilterNoMatch => FilterSummary == "没有匹配的项目";
+    // Only meaningful when the directory itself has rows: an empty directory with an
+    // active filter must show just "此目录为空", not both empty-state overlays.
+    public bool IsFilterNoMatch => FilterSummary == Loc.T("没有匹配的项目") && CurrentNode is { Children.Count: > 0 };
     partial void OnFilterSummaryChanged(string value)
     {
         OnPropertyChanged(nameof(HasFilterSummary));
@@ -305,20 +396,31 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private FileSystemNode? _currentNode;
 
     public ObservableCollection<FileSystemNode>? CurrentItems => CurrentNode?.Children;
+    /// <summary>Filtered rows currently displayed by the folder list (drives the ListBox binding).</summary>
+    public ObservableCollection<FileSystemNode> VisibleItems { get; } = new();
+    /// <summary>Keyboard/mouse selected row in the folder list (supports Enter/Space/Delete/context-menu keys).</summary>
+    [ObservableProperty] private FileSystemNode? _selectedNode;
     public ObservableCollection<Crumb> Breadcrumbs { get; } = new();
     public string CurrentName => CurrentNode?.Name ?? "";
     public string CurrentPathText => CurrentNode?.FullPath ?? "";
     public string CurrentSizeText => CurrentNode is null ? "" : SizeFormatter.Format(CurrentNode.Size);
     public string CurrentCountText => CurrentNode is null
         ? ""
-        : $"{(CurrentNode.DirectEntryCount > 0 ? CurrentNode.DirectEntryCount : CurrentNode.Children.Count):N0} 项";
+        : Loc.F("{0:N0} 项", CurrentNode.DirectEntryCount > 0 ? CurrentNode.DirectEntryCount : CurrentNode.Children.Count);
     public bool IsCurrentEmpty => CurrentNode is null || CurrentNode.Children.Count == 0;
 
     partial void OnCurrentNodeChanged(FileSystemNode? value)
     {
+        SelectedNode = null;
         OnPropertyChanged(nameof(CurrentItems));
         RebuildBreadcrumbs();
         ApplyFilter(FilterText);
+        if (value is null)
+        {
+            VisibleItems.Clear();
+            FilterSummary = "";
+        }
+        OnPropertyChanged(nameof(IsFilterNoMatch));
         GoUpCommand.NotifyCanExecuteChanged();
         GoRootCommand.NotifyCanExecuteChanged();
         // AI 上下文与本地体检跟随“实际正在查看的目录”：扫描完成后是分析根，逐层进入子目录时同步更新。
@@ -389,13 +491,29 @@ public partial class MainWindowViewModel : ViewModelBase
         if (t.Length == 0)
             FilterSummary = "";
         else if (matches > 0)
-            FilterSummary = $"匹配 {matches:N0} 项";
+            FilterSummary = Loc.F("匹配 {0:N0} 项", matches);
         else if (hasSummary)
             // Folded entries (beyond the largest 200) were never materialised as rows,
             // so filtering can't see them — say so instead of claiming "no matches".
-            FilterSummary = "当前显示的条目中无匹配（已折叠的其余条目未参与搜索）";
+            FilterSummary = Loc.T("当前显示的条目中无匹配（已折叠的其余条目未参与搜索）");
         else
-            FilterSummary = "没有匹配的项目";
+            FilterSummary = Loc.T("没有匹配的项目");
+        RefreshVisibleItems();
+    }
+
+    /// <summary>Rebuilds the filtered list shown by the ListBox and keeps the selection valid.</summary>
+    private void RefreshVisibleItems()
+    {
+        VisibleItems.Clear();
+        if (CurrentNode is not null)
+        {
+            foreach (var c in CurrentNode.Children)
+                if (c.IsFilterMatch) VisibleItems.Add(c);
+        }
+        if (SelectedNode is not null && !VisibleItems.Contains(SelectedNode))
+            SelectedNode = null;
+        OnPropertyChanged(nameof(IsFilterNoMatch));
+        OnPropertyChanged(nameof(IsCurrentEmpty));
     }
 
     // -------------------------------------------------------------- drives
@@ -437,6 +555,14 @@ public partial class MainWindowViewModel : ViewModelBase
         SelectedPath = Drives.FirstOrDefault();
         // 联动：清理完成后自动重新分析磁盘占用。
         Clean.CleanCompleted += OnCleanCompleted;
+        // Deep-link / QA hook: optionally start on a specific page (Analyze/Treemap/Clean/Assistant).
+        var startPage = Environment.GetEnvironmentVariable("DISKANALYZER_START_PAGE");
+        if (!string.IsNullOrWhiteSpace(startPage)
+            && Enum.TryParse<AppPage>(startPage, ignoreCase: true, out var page)
+            && page != AppPage.Analyze)
+        {
+            ActivePage = page;
+        }
     }
 
     partial void OnSelectedPathChanged(string? value)
@@ -449,7 +575,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (_root is not null && !IsScanning)
         {
-            StatusText = "清理完成，正在重新分析磁盘占用…";
+            StatusText = Loc.T("清理完成，正在重新分析磁盘占用…");
             await ScanAsync();
         }
     }
@@ -481,7 +607,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (!CanScan())
         {
-            ShowToast("正在扫描中，请稍候或先取消当前扫描");
+            ShowToast(Loc.T("正在扫描中，请稍候或先取消当前扫描"));
             return;
         }
         ActivePage = AppPage.Analyze;
@@ -494,7 +620,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (!CanScan())
         {
-            ShowToast("正在扫描中，请稍候或先取消当前扫描");
+            ShowToast(Loc.T("正在扫描中，请稍候或先取消当前扫描"));
             return;
         }
         if (FolderPickerAsync is null) return;
@@ -507,7 +633,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (string.IsNullOrWhiteSpace(SelectedPath) || !Directory.Exists(SelectedPath))
         {
-            StatusText = "路径无效，请选择一个有效的目录";
+            StatusText = Loc.T("路径无效，请选择一个有效的目录");
             return;
         }
         // Capture the target once: the scan must stay tied to this path even if the
@@ -522,7 +648,7 @@ public partial class MainWindowViewModel : ViewModelBase
         CancelCommand.NotifyCanExecuteChanged();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         _scanStart = DateTime.Now;
-        StatusText = $"正在扫描 {scanPath} …";
+        StatusText = Loc.F("正在扫描 {0} …", scanPath);
         ProgressText = "";
         ScanPercent = 0;
         StatsText = "";
@@ -561,19 +687,19 @@ public partial class MainWindowViewModel : ViewModelBase
                     switch (p.Phase)
                     {
                         case MftPhase.Opening:
-                            StatusText = "正在打开卷并定位 MFT…";
+                            StatusText = Loc.T("正在打开卷并定位 MFT…");
                             break;
                         case MftPhase.ReadingMft:
                             var pct = p.RecordsTotal > 0 ? (double)p.RecordsProcessed / p.RecordsTotal * 100.0 : 0;
                             ScanPercent = Math.Clamp(pct, 0, 99.9);
-                            ProgressText = $"读取 MFT 记录 {p.RecordsProcessed:N0} / {p.RecordsTotal:N0}（{pct:0.0}%）";
-                            StatusText = $"正在读取 MFT：{p.RecordsProcessed:N0} / {p.RecordsTotal:N0} 条记录…";
+                            ProgressText = Loc.F("读取 MFT 记录 {0:N0} / {1:N0}（{2:0.0}%）", p.RecordsProcessed, p.RecordsTotal, pct);
+                            StatusText = Loc.F("正在读取 MFT：{0:N0} / {1:N0} 条记录…", p.RecordsProcessed, p.RecordsTotal);
                             ElapsedText = $"{sw.Elapsed.TotalSeconds:0.0}s";
                             break;
                         case MftPhase.BuildingTree:
                             ScanPercent = 99.9;
-                            ProgressText = "正在构建目录树…";
-                            StatusText = "正在根据 MFT 构建目录树…";
+                            ProgressText = Loc.T("正在构建目录树…");
+                            StatusText = Loc.T("正在根据 MFT 构建目录树…");
                             break;
                     }
                 });
@@ -592,14 +718,14 @@ public partial class MainWindowViewModel : ViewModelBase
                 }
                 // Fall through to the directory scanner (non-NTFS volume / parse failure / etc.).
                 mftFallbackReason = reason;
-                StatusText = $"正在扫描 {scanPath} …";
+                StatusText = Loc.F("正在扫描 {0} …", scanPath);
                 ScanPercent = 0;
                 ProgressText = "";
             }
             else if (preference == MftScanPreference.Force)
             {
                 // Forced MFT but not available (not elevated / non-local path / disabled by env).
-                mftFallbackReason = IsMftAccelerationReady ? "仅支持本地磁盘（盘符）下的目录" : "需要管理员权限";
+                mftFallbackReason = IsMftAccelerationReady ? Loc.T("仅支持本地磁盘（盘符）下的目录") : Loc.T("需要管理员权限");
             }
 
             // ---- Fallback: parallel directory enumeration with live tree updates.
@@ -632,14 +758,13 @@ public partial class MainWindowViewModel : ViewModelBase
             TreemapRoot = _root;   // feed the treemap view
             var elapsed = sw.Elapsed;
             ElapsedText = $"{elapsed.TotalSeconds:0.0}s";
-            StatsText = $"总计 {SizeFormatter.Format(_root.Size)} · {totalFiles:N0} 个文件 · {_root.DirectoryCount:N0} 个文件夹";
-            StatusText = $"完成：{SizeFormatter.Format(_root.Size)} · " +
-                         $"{totalFiles:N0} 个文件 · {_root.DirectoryCount:N0} 个文件夹 · " +
-                         $"用时 {elapsed.TotalSeconds:0.0}s";
+            StatsText = Loc.F("总计 {0} · {1:N0} 个文件 · {2:N0} 个文件夹", SizeFormatter.Format(_root.Size), totalFiles, _root.DirectoryCount);
+            StatusText = Loc.F("完成：{0} · {1:N0} 个文件 · {2:N0} 个文件夹 · 用时 {3:0.0}s",
+                SizeFormatter.Format(_root.Size), totalFiles, _root.DirectoryCount, elapsed.TotalSeconds);
             ProgressText = "";
             SetScanEngine(usedMft: false);
             if (!string.IsNullOrEmpty(mftFallbackReason))
-                ShowToast($"MFT 快速扫描不可用，已回退目录枚举：{mftFallbackReason}");
+                ShowToast(Loc.F("MFT 快速扫描不可用，已回退目录枚举：{0}", mftFallbackReason));
             // If the user typed a filter while scanning, apply it to the fresh tree.
             if (!string.IsNullOrWhiteSpace(FilterText))
                 ApplyFilter(FilterText);
@@ -655,16 +780,16 @@ public partial class MainWindowViewModel : ViewModelBase
             TotalFiles = _scanner?.FilesSoFar ?? 0;
             TotalFolders = _root?.DirectoryCount ?? 0;
             if (_root is not null)
-                StatsText = $"已统计 {SizeFormatter.Format(_root.Size)} · {(_scanner?.FilesSoFar ?? 0):N0} 个文件";
+                StatsText = Loc.F("已统计 {0} · {1:N0} 个文件", SizeFormatter.Format(_root.Size), _scanner?.FilesSoFar ?? 0);
             ElapsedText = $"{sw.Elapsed.TotalSeconds:0.0}s";
-            StatusText = "扫描已取消";
+            StatusText = Loc.T("扫描已取消");
             ProgressText = "";
         }
         catch (Exception ex)
         {
             _uiTimer?.Stop();
             StatsText = "";
-            StatusText = $"扫描出错：{ex.Message}";
+            StatusText = Loc.F("扫描出错：{0}", ex.Message);
             ProgressText = "";
         }
         finally
@@ -694,9 +819,9 @@ public partial class MainWindowViewModel : ViewModelBase
         ScanPercent = 100;
         ProgressText = "";
         ElapsedText = $"{elapsed.TotalSeconds:0.0}s";
-        StatsText = $"总计 {SizeFormatter.Format(_root.Size)} · {mft.FileCount:N0} 个文件 · {mft.DirectoryCount:N0} 个文件夹";
-        StatusText = $"完成（MFT 快速扫描）：{SizeFormatter.Format(_root.Size)} · " +
-                     $"{mft.FileCount:N0} 个文件 · {mft.DirectoryCount:N0} 个文件夹 · 用时 {elapsed.TotalSeconds:0.0}s";
+        StatsText = Loc.F("总计 {0} · {1:N0} 个文件 · {2:N0} 个文件夹", SizeFormatter.Format(_root.Size), mft.FileCount, mft.DirectoryCount);
+        StatusText = Loc.F("完成（MFT 快速扫描）：{0} · {1:N0} 个文件 · {2:N0} 个文件夹 · 用时 {3:0.0}s",
+            SizeFormatter.Format(_root.Size), mft.FileCount, mft.DirectoryCount, elapsed.TotalSeconds);
         SetScanEngine(usedMft: true);
         OnPropertyChanged(nameof(CurrentItems));
         OnPropertyChanged(nameof(IsCurrentEmpty));
@@ -714,12 +839,12 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private void SetScanEngine(bool usedMft)
     {
-        ScanEngineText = usedMft ? "MFT 快速扫描" : "目录枚举";
+        ScanEngineText = usedMft ? Loc.T("MFT 快速扫描") : Loc.T("目录枚举");
         ScanEngineTip = usedMft
-            ? "直接读取 NTFS 主文件表（$MFT），整盘扫描从分钟级降到秒级"
+            ? Loc.T("直接读取 NTFS 主文件表（$MFT），整盘扫描从分钟级降到秒级")
             : (IsElevated
-                ? "并行目录枚举（非 NTFS 卷或 MFT 不可用时的回退）"
-                : "并行目录枚举；以管理员身份重启后可启用 NTFS MFT 秒级扫描");
+                ? Loc.T("并行目录枚举（非 NTFS 卷或 MFT 不可用时的回退）")
+                : Loc.T("并行目录枚举；以管理员身份重启后可启用 NTFS MFT 秒级扫描"));
     }
 
     // Attach newly discovered directories and publish accumulated sizes.
@@ -763,6 +888,8 @@ public partial class MainWindowViewModel : ViewModelBase
             OnPropertyChanged(nameof(IsCurrentEmpty));
             if (attachedAny && !string.IsNullOrEmpty(FilterText))
                 ApplyFilter(FilterText);
+            else if (attachedAny)
+                RefreshVisibleItems(); // live rows must also appear in the ListBox while scanning
         }
 
         if (IsPercentKnown)
@@ -770,11 +897,11 @@ public partial class MainWindowViewModel : ViewModelBase
             var bytes = _scanner.BytesSoFar;
             var pct = (double)bytes / _estimatedTotal * 100.0;
             ScanPercent = pct > 99 ? 99 : pct;
-            ProgressText = $"约 {ScanPercent:0.0}% · 已统计 {_scanner.FilesSoFar:N0} 个文件 · {SizeFormatter.Format(bytes)}";
+            ProgressText = Loc.F("约 {0:0.0}% · 已统计 {1:N0} 个文件 · {2}", ScanPercent, _scanner.FilesSoFar, SizeFormatter.Format(bytes));
         }
         else
         {
-            ProgressText = $"已统计 {_scanner.FilesSoFar:N0} 个文件 · {SizeFormatter.Format(_scanner.BytesSoFar)}";
+            ProgressText = Loc.F("已统计 {0:N0} 个文件 · {1}", _scanner.FilesSoFar, SizeFormatter.Format(_scanner.BytesSoFar));
         }
 
         // Keep percentage bars meaningful as the root total climbs. On huge
@@ -901,7 +1028,7 @@ public partial class MainWindowViewModel : ViewModelBase
             var otherCount = Math.Max(0, totalChildren - kept.Count);
             var summary = new FileSystemNode
             {
-                Name = $"… 其余 {otherCount:N0} 项",
+                Name = Loc.F("… 其余 {0:N0} 项", otherCount),
                 FullPath = node.FullPath,
                 Kind = NodeKind.File,
                 IsSummary = true,
@@ -956,7 +1083,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private void Cancel()
     {
         _cts?.Cancel();
-        StatusText = "正在取消...";
+        StatusText = Loc.T("正在取消...");
     }
 
     private bool CanCancel() => IsScanning;

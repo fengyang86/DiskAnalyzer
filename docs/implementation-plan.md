@@ -436,3 +436,23 @@
 | 12.10 | AI：上下文路径去控制字符/限长并标注为数据；单轮工具调用上限与最后一轮不执行；标题胶囊改「已配置 · 未验证」；UI 明示 Key 明文保存 | ✅ |
 | 12.11 | 未修复项（已列入 audit §3）：MCP `clean_garbage` 模型可控 confirm、折叠行搜索彻底方案、AI 草稿/DPAPI、键盘可访问性、锁检测后台化、1020px 窄屏布局、只含 junction 的空目录、重叠路径去重等 | 📋 后续排期 |
 | 12.12 | 验证：Release 0 警告 0 错误；**228 测试通过**（+17）；CLI 冒烟通过（`--scan-garbage` 3.93s、未知参数 exit 1、engine 大小写不敏感）；文档同步 | ✅ 完成（2026-12-16） |
+
+---
+
+## 阶段 13：遗留 #4/#5/#6 修复 · 响应式自适应 · 中英本地化 · 多端规划（2026-12 第二轮）
+
+> 来源：用户审阅反馈——先修 audit §3 的 4（可访问性/键盘）与 5（文件锁检测）；认真调校自适应（不同宽高比/缩放/分辨率）；补全球化本地化（英文可选、可扩展多语言）；记录 Android / HarmonyOS 后续规划。
+> 详细记录：`docs/audit-2026-12.md` §6；本地化指南 `docs/localization.md`；移动端规划 `docs/roadmap.md`。
+> 验证：Release/Debug 0 警告 0 错误；**247 测试通过**（较上轮 +14）；`tools/qa_shots.ps1` 对 8 组客户区尺寸 × 4 页面 × 中/英实拍。
+
+| 编号 | 任务 | 状态 |
+|---|---|---|
+| 13.1 | 文件锁检测重写：DELETE 访问探测（识别写锁/不可删共享锁）、Locked/AccessDenied/NotFound/Unknown 分类、跨清理器分层抽样、确认页后台异步检测 + 检测中提示条 | ✅ |
+| 13.2 | 可访问性/键盘：目录行改 ListBox（VisibleItems/SelectedNode、方向键、Enter/Space、Delete、Apps/Shift+F10 菜单、可访问名称/ToString）；选中/焦点样式；全局 `:focus-visible` 焦点环；图标按钮 AutomationProperties.Name；删除确认框 Esc/初始焦点 | ✅ |
+| 13.3 | 响应式自适应：窗口 MinWidth 880/MinHeight 580 + 工作区钳制居中；<1160 侧栏 64px 图标栏；Analyze <900 / Clean <940 / Assistant <860 / Treemap <900 紧凑布局（2×2 统计卡、可换行芯片/页头操作换行、搜索框与分类栏收紧、空状态可滚动、弹窗钳制）；引擎下拉 154px 适配英文 | ✅ |
+| 13.4 | 本地化框架：Loc（源文即 key、缺词回退、上下文 key、多片段合并、损坏容错）、TrExtension、AppPreferences、启动语言解析（env > settings > 系统 UI）、Program 初始化 | ✅ |
+| 13.5 | 中/英翻译：en.shell / en.clean / en.assistant / en.rules / en.core 约 680+ 条；31 条规则内容/分类/可信度、清理/确认/报告、AI 页面+英文系统提示词+工具描述+体检、文件类型、CLI/MCP/DiskOperations、MFT 回退原因、Treemap 绘制文字；zh-CN 行为不变 | ✅ |
+| 13.6 | 语言选择 UI：侧栏宽屏 ComboBox / 窄屏 `中⇄EN` 循环按钮；保存到 settings.json + “重启后生效”提示 + 立即重启（紧凑栏刷新图标）；CLI 支持 `DISKANALYZER_LANG=en` | ✅ |
+| 13.7 | 本地化测试：LocalizationTests（回退/别名/片段加载/上下文/设置往返与损坏容错）+ 既有 247 全绿；CLI 英文 `--help` / `--list-rules` 实测 | ✅ |
+| 13.8 | 文档：docs/localization.md、docs/roadmap.md（Android/HarmonyOS 可行性、权限边界、技术路线、里程碑、跨平台 Core/Platform 拆分建议）、audit §6、本计划阶段 13、截图归档 | ✅ |
+| 13.9 | 已知边界：真实 125%/150%/200% 硬件缩放切换与多显示器 DPI 迁移未物理切换（以等效 DIP 尺寸 + Avalonia DIP 布局验证）；1366×768@150% 的 911×512 DIP 低于最小高度；MCP `[Description]` 属性与诊断日志保持中文；语言切换需重启（不做热替换） | 📋 说明 |

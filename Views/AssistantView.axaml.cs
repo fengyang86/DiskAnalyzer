@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Specialized;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -20,6 +21,40 @@ public partial class AssistantView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        SizeChanged += (_, _) => UpdateResponsiveLayout();
+    }
+
+    private bool? _compactLayout;
+
+    /// <summary>Responsive page margins + header actions moved below the title when narrow.</summary>
+    private void UpdateResponsiveLayout()
+    {
+        var width = Bounds.Width;
+        if (width <= 0) return;
+        var compact = width < 860;
+        if (_compactLayout == compact) return;
+        _compactLayout = compact;
+
+        RootGrid.Margin = compact ? new Thickness(14, 12, 14, 10) : new Thickness(22, 18, 22, 14);
+        HeaderGrid.RowDefinitions.Clear();
+        HeaderGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        if (compact)
+        {
+            HeaderGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            HeaderGrid.RowSpacing = 8;
+            Grid.SetRow(HeaderActions, 1);
+            Grid.SetColumn(HeaderActions, 0);
+            Grid.SetColumnSpan(HeaderActions, 2);
+            HeaderActions.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+        }
+        else
+        {
+            HeaderGrid.RowSpacing = 0;
+            Grid.SetRow(HeaderActions, 0);
+            Grid.SetColumn(HeaderActions, 1);
+            Grid.SetColumnSpan(HeaderActions, 1);
+            HeaderActions.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+        }
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
