@@ -1,0 +1,31 @@
+{
+  "id": "chat.dingtalk.cache",
+  "name": "钉钉缓存与日志",
+  "category": "chat",
+  "appName": "钉钉",
+  "icon": "💬",
+  "risk": "caution",
+  "description": "钉钉的日志目录（超过 7 天）与本地缓存，删除后自动重建。",
+  "impact": {
+    "after": "日志删除后不可找回；缓存自动重建。",
+    "warnings": [
+      "如果钉钉正在运行，部分文件会被跳过。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "DingTalk/logs",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "DingTalk/cache"
+    }
+  ],
+  "verification": "unverified"
+}

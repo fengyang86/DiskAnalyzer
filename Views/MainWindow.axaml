@@ -1,0 +1,181 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DiskAnalyzer.ViewModels"
+        xmlns:views="using:DiskAnalyzer.Views"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="780"
+        x:Class="DiskAnalyzer.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/app.ico"
+        Width="1200" Height="780"
+        MinWidth="1020" MinHeight="660"
+        Title="DiskAnalyzer · 磁盘空间分析器"
+        Background="{DynamicResource WindowBackdropBrush}"
+        RequestedThemeVariant="Dark">
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="F5" Command="{Binding ScanCommand}" />
+        <KeyBinding Gesture="Ctrl+1" Command="{Binding NavigateCommand}" CommandParameter="Analyze" />
+        <KeyBinding Gesture="Ctrl+2" Command="{Binding NavigateCommand}" CommandParameter="Treemap" />
+        <KeyBinding Gesture="Ctrl+3" Command="{Binding NavigateCommand}" CommandParameter="Clean" />
+        <KeyBinding Gesture="Ctrl+4" Command="{Binding NavigateCommand}" CommandParameter="Assistant" />
+    </Window.KeyBindings>
+
+    <Grid ColumnDefinitions="212,*">
+
+        <!-- ================= Sidebar ================= -->
+        <Border Grid.Column="0" Background="{DynamicResource SidebarBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="14,20,14,16">
+
+                <!-- Brand -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="11" Margin="6,0,0,26">
+                    <Image Width="42" Height="42" VerticalAlignment="Center"
+                           Source="avares://DiskAnalyzer/Assets/app-icon-128.png" />
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="DiskAnalyzer" FontSize="15.5" FontWeight="Bold" />
+                        <TextBlock Text="STORAGE INTELLIGENCE" FontSize="8.5" FontWeight="SemiBold"
+                                   LetterSpacing="1.5" Foreground="{DynamicResource TextMutedBrush}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Elevation / footer -->
+                <Border DockPanel.Dock="Bottom" Padding="12" CornerRadius="12"
+                        Background="{DynamicResource BgSurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <PathIcon Data="{StaticResource IcoShieldCheck}" Width="14" Height="14"
+                                      Foreground="{DynamicResource SuccessBrush}" IsVisible="{Binding IsElevated}" />
+                            <PathIcon Data="{StaticResource IcoShield}" Width="14" Height="14"
+                                      Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsNotElevated}" />
+                            <TextBlock Text="管理员模式" FontSize="11.5" FontWeight="SemiBold" IsVisible="{Binding IsElevated}" />
+                            <TextBlock Text="标准权限" FontSize="11.5" FontWeight="SemiBold" IsVisible="{Binding IsNotElevated}" />
+                        </StackPanel>
+                        <TextBlock Text="提权后可清理系统临时文件与更新缓存" FontSize="10"
+                                   Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
+                                   IsVisible="{Binding IsNotElevated}" />
+                        <Button Classes="soft" Padding="8,5" MinHeight="28" FontSize="11" HorizontalAlignment="Stretch"
+                                Command="{Binding RestartElevatedCommand}" IsVisible="{Binding IsNotElevated}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource IcoAdmin}" Width="13" Height="13" />
+                                <TextBlock Text="以管理员重启" FontSize="11" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="v1.0 · 本地隐私优先" FontSize="9.5" Foreground="{DynamicResource TextMutedBrush}"
+                                   IsVisible="{Binding IsElevated}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Navigation -->
+                <StackPanel Spacing="4">
+                    <TextBlock Text="工作台" Classes="sectionLabel" Margin="12,0,0,8" />
+
+                    <Button Classes="nav" Classes.active="{Binding IsAnalyzePage}"
+                            Command="{Binding NavigateCommand}" CommandParameter="Analyze"
+                            ToolTip.Tip="空间分析（Ctrl+1）">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Data="{StaticResource IcoAnalyze}" Width="17" Height="17" />
+                            <TextBlock Text="空间分析" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="nav" Classes.active="{Binding IsTreemapPage}"
+                            Command="{Binding NavigateCommand}" CommandParameter="Treemap"
+                            ToolTip.Tip="空间方块图（Ctrl+2）">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Data="{StaticResource IcoTreemap}" Width="17" Height="17" />
+                            <TextBlock Text="空间方块图" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="nav" Classes.active="{Binding IsCleanPage}"
+                            Command="{Binding NavigateCommand}" CommandParameter="Clean"
+                            ToolTip.Tip="垃圾清理（Ctrl+3）">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Data="{StaticResource IcoSparkles}" Width="17" Height="17" />
+                            <TextBlock Text="垃圾清理" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="8,12" />
+
+                    <Button Classes="nav" Classes.active="{Binding IsAssistantPage}"
+                            Command="{Binding NavigateCommand}" CommandParameter="Assistant"
+                            ToolTip.Tip="AI 诊断助手（Ctrl+4）">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Data="{StaticResource IcoBot}" Width="17" Height="17" />
+                            <TextBlock Text="AI 诊断" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ================= Main content ================= -->
+        <DockPanel Grid.Column="1">
+            <!-- Global status bar -->
+            <Border DockPanel.Dock="Bottom" Height="36" Padding="22,0"
+                    Background="{DynamicResource BgDeepBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6" VerticalAlignment="Center"
+                                 Fill="{DynamicResource AccentBrush}" />
+                        <TextBlock Text="{Binding ShellStatusText}" FontSize="11.5"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ProgressText}" FontSize="11" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsScanning}" />
+                        <ProgressBar Width="150" Height="4" Minimum="0" Maximum="100"
+                                     Value="{Binding ScanPercent}" IsIndeterminate="{Binding !IsPercentKnown}"
+                                     VerticalAlignment="Center" IsVisible="{Binding IsScanning}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Pages -->
+            <Panel>
+                <Panel IsVisible="{Binding IsAnalyzePage}">
+                    <views:AnalyzeView x:Name="AnalyzePage" />
+                </Panel>
+                <Panel IsVisible="{Binding IsTreemapPage}">
+                    <views:TreemapView />
+                </Panel>
+                <Panel IsVisible="{Binding IsCleanPage}">
+                    <views:CleanView DataContext="{Binding Clean}" />
+                </Panel>
+                <Panel IsVisible="{Binding IsAssistantPage}">
+                    <views:AssistantView DataContext="{Binding Assistant}" />
+                </Panel>
+            </Panel>
+        </DockPanel>
+
+        <!-- ================= Drag & drop overlay ================= -->
+        <Border Grid.ColumnSpan="2" IsVisible="{Binding IsDragOver}" IsHitTestVisible="False"
+                Background="#E6060A12" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
+                <Border Width="84" Height="84" CornerRadius="26" Background="{DynamicResource AccentSoftGradientBrush}"
+                        BorderBrush="#23445F" BorderThickness="1" HorizontalAlignment="Center">
+                    <PathIcon Data="{StaticResource IcoFolderOpen}" Width="38" Height="38" Foreground="{DynamicResource AccentTextBrush}" />
+                </Border>
+                <TextBlock Text="松开鼠标，立即分析此文件夹" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="只读取文件元数据，不会修改任何内容" Classes="sub" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <!-- ================= Toast ================= -->
+        <Border Grid.Column="1" IsVisible="{Binding IsToastVisible}" IsHitTestVisible="False"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,52"
+                Background="{DynamicResource BgRaisedBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="11" Padding="16,9"
+                BoxShadow="0 10 30 0 #88000000">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource IcoCheck}" Width="14" Height="14" Foreground="{DynamicResource SuccessBrush}" />
+                <TextBlock Text="{Binding ToastText}" FontSize="12.5" MaxWidth="560" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

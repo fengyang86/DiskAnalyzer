@@ -1,0 +1,35 @@
+{
+  "id": "dev.jetbrains.cache",
+  "name": "JetBrains 缓存",
+  "category": "dev",
+  "appName": "JetBrains 全家桶",
+  "icon": "🛠️",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "description": "JetBrains IDE（IDEA/PyCharm/WebStorm 等）的本地缓存、日志与临时文件。",
+  "impact": {
+    "after": "首次启动会重建索引，稍慢；项目代码与设置不受影响。",
+    "warnings": [
+      "请先关闭 JetBrains IDE。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "JetBrains/*/caches"
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "JetBrains/*/log"
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "JetBrains/*/tmp"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

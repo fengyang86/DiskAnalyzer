@@ -1,0 +1,29 @@
+{
+  "id": "system.delivery.optimization",
+  "name": "传递优化缓存",
+  "category": "system",
+  "appName": "Windows",
+  "icon": "🖥️",
+  "lastVerified": "2026-12-14",
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）",
+  "risk": "caution",
+  "requiresElevation": true,
+  "description": "Windows 传递优化（Delivery Optimization）已下载的更新分发包缓存，需要管理员权限。",
+  "impact": {
+    "after": "分发包删除后如需要会重新下载；不影响已安装的更新。",
+    "warnings": [
+      "需要管理员权限。",
+      "若系统正在下载更新，建议暂停后再清理。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": false
+  },
+  "locations": [
+    {
+      "root": "%PROGRAMDATA%",
+      "match": "Microsoft/Network/Downloader"
+    }
+  ]
+}

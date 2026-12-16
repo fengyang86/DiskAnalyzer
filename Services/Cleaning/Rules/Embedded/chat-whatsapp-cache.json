@@ -1,0 +1,24 @@
+{
+  "id": "chat.whatsapp.cache",
+  "name": "WhatsApp 缓存",
+  "category": "chat",
+  "appName": "WhatsApp Desktop",
+  "icon": "💬",
+  "risk": "safe",
+  "description": "WhatsApp Desktop（Electron）的渲染缓存，删除后自动重建。",
+  "impact": {
+    "after": "首次启动略慢；聊天记录与媒体文件不受影响。",
+    "warnings": [
+      "如果 WhatsApp 正在运行，部分文件会被跳过。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "WhatsApp/{Cache,Code Cache,GPUCache}"
+    }
+  ],
+  "verification": "unverified"
+}

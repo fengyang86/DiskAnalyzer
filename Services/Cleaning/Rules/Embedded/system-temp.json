@@ -1,0 +1,28 @@
+{
+  "id": "system.temp",
+  "name": "系统临时文件",
+  "category": "system",
+  "appName": "Windows",
+  "icon": "🗑️",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "requiresElevation": true,
+  "description": "C:\\Windows\\Temp，系统级临时文件，需要管理员权限。",
+  "impact": {
+    "after": "删除系统临时文件，系统会按需重建；一般不影响运行。",
+    "warnings": [
+      "需要管理员权限才能完整清理。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": false
+  },
+  "locations": [
+    {
+      "root": "%WINDIR%",
+      "match": "Temp"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

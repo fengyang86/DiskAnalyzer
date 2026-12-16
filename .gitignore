@@ -1,0 +1,26 @@
+# Build output
+bin/
+obj/
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.slnx.*.user
+
+# Test results
+TestResults/
+*.trx
+
+# Local tooling / agent settings (keep repo settings in .editorconfig etc. instead)
+.claude/
+
+# Misc
+*.log
+*.tmp
+*.bak
+Thumbs.db
+.DS_Store

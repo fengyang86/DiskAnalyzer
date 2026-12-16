@@ -1,0 +1,25 @@
+{
+  "id": "dev.pip.cache",
+  "name": "pip 缓存",
+  "category": "dev",
+  "appName": "pip",
+  "icon": "🛠️",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "description": "Python pip 包缓存，删除后下次安装时重新下载。",
+  "impact": {
+    "after": "下次 pip install 稍慢；已安装的包不受影响。",
+    "warnings": [],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "pip/cache"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

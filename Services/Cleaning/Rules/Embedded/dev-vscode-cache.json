@@ -1,0 +1,31 @@
+{
+  "id": "dev.vscode.cache",
+  "name": "VS Code 缓存",
+  "category": "dev",
+  "appName": "Visual Studio Code",
+  "icon": "🛠️",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "description": "VS Code（Electron）的渲染缓存、扩展缓存与日志，删除后自动重建。",
+  "impact": {
+    "after": "首次启动略慢；扩展、设置、工作区不受影响。",
+    "warnings": [
+      "如果 VS Code 正在运行，部分文件会被跳过。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "Code/{Cache,CachedData,CachedExtensionVSIXs,Code Cache,GPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Code/logs"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

@@ -1,0 +1,28 @@
+{
+  "id": "windows.update.cache",
+  "name": "Windows 更新缓存",
+  "category": "system",
+  "appName": "Windows",
+  "icon": "🔄",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "requiresElevation": true,
+  "description": "SoftwareDistribution\\Download，已下载的更新安装包，需要管理员权限。",
+  "impact": {
+    "after": "已下载的更新包被删除；如需安装会重新下载。不影响已安装的更新。",
+    "warnings": [
+      "需要管理员权限；若系统正在下载更新，部分文件会被跳过。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": false
+  },
+  "locations": [
+    {
+      "root": "%WINDIR%",
+      "match": "SoftwareDistribution/Download"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

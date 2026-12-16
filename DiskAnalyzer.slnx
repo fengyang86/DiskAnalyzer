@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="DiskAnalyzer.csproj" />
+  <Project Path="tests/DiskAnalyzer.Tests/DiskAnalyzer.Tests.csproj" />
+</Solution>

@@ -1,0 +1,306 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DiskAnalyzer.ViewModels"
+        x:Class="DiskAnalyzer.Views.CleaningReportView"
+        x:DataType="vm:CleaningReportViewModel"
+        Width="660" Height="600" MinWidth="560" MinHeight="460"
+        WindowStartupLocation="CenterOwner" CanResize="True"
+        RequestedThemeVariant="Dark"
+        Background="{DynamicResource WindowBackdropBrush}"
+        Icon="/Assets/app.ico"
+        Title="清理报告">
+
+    <Window.Styles>
+        <!-- 小标签（状态 / 分类 / 计数） -->
+        <Style Selector="Border.pill">
+            <Setter Property="CornerRadius" Value="999" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- 提示横幅 -->
+        <Style Selector="Border.banner">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <!-- 路径复制小按钮 -->
+        <Style Selector="Button.copyBtn">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="CornerRadius" Value="7" />
+        </Style>
+        <Style Selector="Button.copyBtn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource BgHoverBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.copyBtn:pointerover PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.copyBtn:focus">
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.copyBtn.copied PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+    </Window.Styles>
+
+    <Grid>
+        <!-- 顶部氛围光晕 -->
+        <Border Background="{DynamicResource HeroGlowBrush}" Height="200" VerticalAlignment="Top"
+                IsHitTestVisible="False" />
+
+        <Grid RowDefinitions="Auto,*,Auto" Margin="24,20,24,18" RowSpacing="14">
+            <!-- ============ 顶部：标题 + 状态 + 统计 ============ -->
+            <StackPanel Grid.Row="0" Spacing="12">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                    <!-- 结果徽标：成功绿 / 失败琥珀 -->
+                    <Grid Grid.Column="0" Width="48" Height="48" VerticalAlignment="Center">
+                        <Border CornerRadius="24" Background="{DynamicResource SuccessSoftBrush}"
+                                IsVisible="{Binding !HasFailures}">
+                            <PathIcon Data="{StaticResource IcoCheck}" Width="22" Height="22"
+                                      Foreground="{DynamicResource SuccessBrush}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Border CornerRadius="24" Background="{DynamicResource WarningSoftBrush}"
+                                IsVisible="{Binding HasFailures}">
+                            <PathIcon Data="{StaticResource IcoWarning}" Width="22" Height="22"
+                                      Foreground="{DynamicResource WarningBrush}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="清理完成" FontSize="20" FontWeight="Bold" />
+                        <TextBlock Text="{Binding HeaderSubtitle}" Classes="sub" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,0,0">
+                            <PathIcon Data="{StaticResource IcoClock}" Width="12" Height="12"
+                                      Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="完成于" Classes="muted" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CompletedAtText}" Classes="muted"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <Border Classes="pill" Background="{DynamicResource SuccessSoftBrush}"
+                                IsVisible="{Binding !HasFailures}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <PathIcon Data="{StaticResource IcoCheck}" Width="12" Height="12"
+                                          Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="全部成功" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="pill" Background="{DynamicResource WarningSoftBrush}"
+                                IsVisible="{Binding HasFailures}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <PathIcon Data="{StaticResource IcoWarning}" Width="12" Height="12"
+                                          Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="部分失败" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 统计迷你卡片 -->
+                <Grid ColumnDefinitions="1.5*,*,*" ColumnSpacing="10">
+                    <Border Grid.Column="0" Classes="card" CornerRadius="12" Padding="14,10">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="释放空间" Classes="sectionLabel" />
+                            <TextBlock Text="{Binding FreedText}" Classes="mono" FontSize="26"
+                                       FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Classes="card" CornerRadius="12" Padding="14,10">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="已处理" Classes="sectionLabel" />
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Text="{Binding Processed}" Classes="mono" FontSize="22"
+                                           FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" />
+                                <TextBlock Text="项" FontSize="11.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Classes="card" CornerRadius="12" Padding="14,10">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="失败" Classes="sectionLabel" />
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Text="{Binding FailedCount}" Classes="mono" FontSize="22"
+                                           FontWeight="Bold" Foreground="{DynamicResource DangerBrush}"
+                                           IsVisible="{Binding HasFailures}" />
+                                <TextBlock Text="{Binding FailedCount}" Classes="mono" FontSize="22"
+                                           FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"
+                                           IsVisible="{Binding !HasFailures}" />
+                                <TextBlock Text="项" FontSize="11.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 重试结果提示 -->
+                <Border Classes="banner" Background="{DynamicResource WarningSoftBrush}"
+                        BorderBrush="{DynamicResource WarningBrush}"
+                        IsVisible="{Binding HasRetryStatus}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <PathIcon Data="{StaticResource IcoRefresh}" Width="14" Height="14"
+                                  Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding RetryStatus}" FontSize="12"
+                                   Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <!-- ============ 失败明细（可滚动） ============ -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          IsVisible="{Binding HasFailures}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="2,0,0,8">
+                        <TextBlock Text="失败明细" FontSize="14" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                        <Border Classes="pill" Background="{DynamicResource DangerSoftBrush}">
+                            <TextBlock Text="{Binding FailedCountText}" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource DangerBrush}" />
+                        </Border>
+                    </StackPanel>
+
+                    <ItemsControl ItemsSource="{Binding FailureGroups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FailureGroup">
+                                <Border Classes="card" Margin="0,0,2,10" Padding="12,10">
+                                    <StackPanel Spacing="8">
+                                        <!-- 分类徽标 + 数量 -->
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Border Classes="pill"
+                                                        Background="{DynamicResource WarningSoftBrush}"
+                                                        IsVisible="{Binding IsBlocked}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <PathIcon Data="{StaticResource IcoWarning}" Width="11"
+                                                                  Height="11"
+                                                                  Foreground="{DynamicResource WarningBrush}"
+                                                                  VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Category}" FontSize="11.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource WarningBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Classes="pill"
+                                                        Background="{DynamicResource InfoSoftBrush}"
+                                                        IsVisible="{Binding IsMissing}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <PathIcon Data="{StaticResource IcoInfo}" Width="11"
+                                                                  Height="11"
+                                                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                  VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Category}" FontSize="11.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding CountText}"
+                                                       Classes="muted" VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <TextBlock Text="{Binding Hint}" FontSize="11.5"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap" />
+
+                                        <!-- 路径列表（等宽字体 + 复制按钮） -->
+                                        <ItemsControl ItemsSource="{Binding Paths}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <Border Background="{DynamicResource BgDeepBrush}"
+                                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                            BorderThickness="1" CornerRadius="8"
+                                                            Padding="9,6,5,6" Margin="0,0,0,5">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                            <TextBlock Text="{Binding}" Classes="mono"
+                                                                       FontSize="11.5"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       TextWrapping="Wrap"
+                                                                       VerticalAlignment="Center" />
+                                                            <Button Grid.Column="1" Classes="copyBtn"
+                                                                    Click="OnCopyPath"
+                                                                    ToolTip.Tip="复制路径"
+                                                                    VerticalAlignment="Center">
+                                                                <PathIcon Data="{StaticResource IcoCopy}"
+                                                                          Width="13" Height="13"
+                                                                          Foreground="{DynamicResource TextMutedBrush}" />
+                                                            </Button>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============ 空状态：全部成功 ============ -->
+            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Spacing="10" IsVisible="{Binding !HasFailures}">
+                <Border Width="56" Height="56" CornerRadius="28"
+                        Background="{DynamicResource SuccessSoftBrush}" HorizontalAlignment="Center">
+                    <PathIcon Data="{StaticResource IcoCheck}" Width="26" Height="26"
+                              Foreground="{DynamicResource SuccessBrush}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="所有项目已处理，没有失败项" FontSize="15" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="清理已完成，无需进一步操作" Classes="sub" HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <!-- ============ 底部：提示 + 操作按钮 ============ -->
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+                      VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IcoInfo}" Width="13" Height="13"
+                              Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="muted"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="重试优先进入回收站（可撤销），仍失败的项目会保留在列表中"
+                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Classes="soft" MinWidth="112" Command="{Binding RetryFailedCommand}"
+                            IsVisible="{Binding HasFailures}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IcoRefresh}" Width="13" Height="13"
+                                      Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="重试失败项" FontWeight="Medium"
+                                       Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="ghost" MinWidth="110" Click="OnRestartElevated">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IcoAdmin}" Width="13" Height="13"
+                                      Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="以管理员重启" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="primary" MinWidth="86" Click="OnClose">
+                        <TextBlock Text="关闭" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextOnAccentBrush}" VerticalAlignment="Center" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

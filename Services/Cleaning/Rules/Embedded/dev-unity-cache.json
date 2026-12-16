@@ -1,0 +1,24 @@
+{
+  "id": "dev.unity.cache",
+  "name": "Unity 缓存",
+  "category": "dev",
+  "appName": "Unity",
+  "icon": "🛠️",
+  "risk": "safe",
+  "description": "Unity 编辑器的本地缓存，删除后自动重建。",
+  "impact": {
+    "after": "首次打开项目稍慢；项目资源不受影响。",
+    "warnings": [
+      "请先关闭 Unity。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Unity/cache"
+    }
+  ],
+  "verification": "unverified"
+}

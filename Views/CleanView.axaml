@@ -1,0 +1,990 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DiskAnalyzer.ViewModels"
+             x:Class="DiskAnalyzer.Views.CleanView"
+             x:DataType="vm:CleanViewModel">
+
+    <UserControl.Resources>
+        <!-- 分类徽标的少量补充色（与 Styles/Theme.axaml 调色板一致） -->
+        <SolidColorBrush x:Key="CatBlueBrush" Color="#4F8BFF" />
+        <SolidColorBrush x:Key="CatVioletBrush" Color="#7C6CFF" />
+        <SolidColorBrush x:Key="CatPinkBrush" Color="#F472B6" />
+
+        <!--
+            规则卡片：整个卡片就是一个 CheckBox（点击任意位置切换勾选，键盘/无障碍可用）。
+            模板 = 圆角卡片 + 左侧 18px 勾选指示器 + 内容区。
+        -->
+        <ControlTheme x:Key="RuleCardCheckBoxTheme" TargetType="CheckBox">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="14,11" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="PART_Card"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Name="PART_Check" Grid.Column="0"
+                                    Width="18" Height="18" CornerRadius="5"
+                                    Background="{DynamicResource BgInputBrush}"
+                                    BorderBrush="{DynamicResource BorderStrongBrush}"
+                                    BorderThickness="1.5"
+                                    VerticalAlignment="Top" Margin="0,1,0,0">
+                                <PathIcon Name="PART_CheckIcon"
+                                          Data="{StaticResource IcoCheck}"
+                                          Width="11" Height="11"
+                                          Foreground="{DynamicResource TextOnAccentBrush}"
+                                          IsVisible="False" />
+                            </Border>
+                            <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"
+                                              HorizontalContentAlignment="Stretch"
+                                              VerticalContentAlignment="Center" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+            </Style>
+            <Style Selector="^:checked">
+                <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                <Setter Property="BorderBrush" Value="#2B5A78" />
+            </Style>
+            <Style Selector="^:checked:pointerover">
+                <Setter Property="BorderBrush" Value="#3A7398" />
+            </Style>
+            <Style Selector="^:checked /template/ Border#PART_Check">
+                <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            </Style>
+            <Style Selector="^:checked /template/ PathIcon#PART_CheckIcon">
+                <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Opacity" Value="0.9" />
+            </Style>
+            <Style Selector="^:focus /template/ Border#PART_Card">
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.55" />
+            </Style>
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- ============ 页面标题 ============ -->
+        <Style Selector="Border.titleBadge">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftGradientBrush}" />
+            <Setter Property="BorderBrush" Value="#23445F" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="12" />
+        </Style>
+
+        <!-- ============ 按钮内文字/图标配色（TextBlock 不继承 Button.Foreground） ============ -->
+        <Style Selector="TextBlock.btnText">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.primary TextBlock.btnText">
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.soft TextBlock.btnText">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.soft PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.ghost TextBlock.btnText">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.ghost:pointerover TextBlock.btnText">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.ghost PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.ghost:pointerover PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <!-- 紧凑幽灵按钮（全选 / 仅安全 / 全不选 / 清除筛选） -->
+        <Style Selector="Button.mini">
+            <Setter Property="Padding" Value="9,3" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="CornerRadius" Value="7" />
+        </Style>
+
+        <!-- ============ 分类导航 ============ -->
+        <Style Selector="Button.catItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="8,7" />
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0,1" />
+        </Style>
+        <Style Selector="Button.catItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource BgHoverBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.catItem.active">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftGradientBrush}" />
+            <Setter Property="BorderBrush" Value="#23445F" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.catItem.active:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftGradientBrush}" />
+            <Setter Property="BorderBrush" Value="#2F5B7E" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.catBadge">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{DynamicResource BgRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph.catAll">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph.catSystem">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph.catBrowser">
+            <Setter Property="Foreground" Value="{DynamicResource CatBlueBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph.catDev">
+            <Setter Property="Foreground" Value="{DynamicResource CatVioletBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph.catChat">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph.catMedia">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph.catOffice">
+            <Setter Property="Foreground" Value="{DynamicResource CatPinkBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph.catGame">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catGlyph.catOther">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catName">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="Button.catItem.active TextBlock.catName">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.catCount">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style Selector="Button.catItem.active TextBlock.catCount">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.catSize">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+
+        <!-- ============ 搜索框 ============ -->
+        <Style Selector="Border.searchBox">
+            <Setter Property="Background" Value="{DynamicResource BgInputBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="11,0" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.searchBox:focus-within">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <!-- ============ 筛选 chips ============ -->
+        <Style Selector="Button.chip">
+            <Setter Property="Background" Value="{DynamicResource BgSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="CornerRadius" Value="15" />
+        </Style>
+        <Style Selector="Button.chip:pointerover">
+            <Setter Property="Background" Value="{DynamicResource BgHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.chip.active">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#2B5A78" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.chip.riskSafe.active">
+            <Setter Property="Background" Value="{DynamicResource SuccessSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#2A6A54" />
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Button.chip.riskCaution.active">
+            <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#6A5527" />
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
+        <Style Selector="Button.chip.riskDangerous.active">
+            <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#6A303B" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <Style Selector="Button.chip PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="Button.chip.active PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+
+        <!-- ============ 统计卡 ============ -->
+        <Style Selector="Border.statCard">
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="MinHeight" Value="74" />
+        </Style>
+        <Style Selector="TextBlock.statValue">
+            <Setter Property="FontSize" Value="23" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="TextBlock.statValue.accentValue">
+            <Setter Property="Foreground" Value="{DynamicResource AccentGradientHorizontalBrush}" />
+        </Style>
+        <Style Selector="TextBlock.statValue.successValue">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.statValue.smallValue">
+            <Setter Property="FontSize" Value="18" />
+        </Style>
+
+        <!-- ============ 提示横幅 / 进度条区域 ============ -->
+        <Style Selector="Border.banner">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="11,8" />
+        </Style>
+        <Style Selector="Border.dangerBanner">
+            <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#4A222B" />
+        </Style>
+        <Style Selector="Border.warnBanner">
+            <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#4A3B1B" />
+        </Style>
+        <Style Selector="Border.successBanner">
+            <Setter Property="Background" Value="{DynamicResource SuccessSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#1E4A3A" />
+        </Style>
+        <Style Selector="TextBlock.bannerText">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.progressStrip">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#1C3D55" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,8" />
+        </Style>
+
+        <!-- ============ 分组头 ============ -->
+        <Style Selector="TextBlock.groupTitle">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.groupSize">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- ============ 规则卡片内容 ============ -->
+        <Style Selector="TextBlock.rowTitle">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="TextBlock.rowDesc">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="MaxLines" Value="2" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="Border.pill">
+            <Setter Property="Background" Value="{DynamicResource BgRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.pillText">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- 风险 pill -->
+        <Style Selector="Border.pill.riskSafe">
+            <Setter Property="Background" Value="{DynamicResource SuccessSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#1E4A3A" />
+        </Style>
+        <Style Selector="TextBlock.pillText.riskSafe">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Border.pill.riskCaution">
+            <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#4A3B1B" />
+        </Style>
+        <Style Selector="TextBlock.pillText.riskCaution">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
+        <Style Selector="Border.pill.riskDangerous">
+            <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#4A222B" />
+        </Style>
+        <Style Selector="TextBlock.pillText.riskDangerous">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <!-- 可信度 pill -->
+        <Style Selector="Border.pill.verified">
+            <Setter Property="Background" Value="{DynamicResource SuccessSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#1E4A3A" />
+        </Style>
+        <Style Selector="TextBlock.pillText.verified">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Border.pill.stale">
+            <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#4A3B1B" />
+        </Style>
+        <Style Selector="TextBlock.pillText.stale">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
+        <!-- 来源 / 提权 pill -->
+        <Style Selector="Border.pill.source">
+            <Setter Property="Background" Value="{DynamicResource InfoSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#1C3D55" />
+        </Style>
+        <Style Selector="TextBlock.pillText.source">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Border.pill.elevation">
+            <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#4A3B1B" />
+        </Style>
+        <Style Selector="TextBlock.pillText.elevation">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.pillText.mutedPill">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+
+        <!-- 大小显示 -->
+        <Style Selector="TextBlock.sizeValue">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style Selector="TextBlock.sizeValue.hasValue">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+
+        <!-- 卡片内展开按钮：不参与勾选，仅切换详情 -->
+        <Style Selector="Button.expandBtn">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+
+        <!-- 展开详情面板 -->
+        <Style Selector="Border.detailsPanel">
+            <Setter Property="Background" Value="{DynamicResource BgInputBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="10,9" />
+        </Style>
+        <Style Selector="TextBlock.detailText">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.detailPath">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
+        <!-- 空筛选状态 -->
+        <Style Selector="Border.emptyState">
+            <Setter Property="Padding" Value="28,26" />
+            <Setter Property="MaxWidth" Value="360" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12" Margin="22,18,22,14">
+
+        <!-- ==================== 顶部：标题 + 横幅 + 进度 + 统计卡 ==================== -->
+        <StackPanel Grid.Row="0" Spacing="10">
+
+            <!-- 标题 + 操作 -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Grid.Column="0" Classes="titleBadge" VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IcoSparkles}" Width="19" Height="19"
+                                  Foreground="{DynamicResource AccentTextBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="垃圾清理" Classes="h1" />
+                        <TextBlock Classes="sub" TextWrapping="Wrap"
+                                   Text="已实测的规则库定位缓存、临时文件与卸载残留 · 先扫描再勾选，确认后才会清理" />
+                    </StackPanel>
+                </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="ghost" Command="{Binding OpenRulesFolderCommand}"
+                            ToolTip.Tip="打开用户规则目录：新增/修改 JSON 规则可适配软件缓存位置变化（重启后生效）">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IcoFolderOpen}" Width="14" Height="14" />
+                            <TextBlock Text="规则目录" Classes="btnText" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="ghost" Command="{Binding CancelCommand}"
+                            IsVisible="{Binding OrIsScanningCleaning}"
+                            ToolTip.Tip="取消当前扫描或清理">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IcoClose}" Width="12" Height="12" />
+                            <TextBlock Text="取消" Classes="btnText" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="soft" Command="{Binding CleanCommand}"
+                            ToolTip.Tip="清理所有已勾选且已扫描到可清理项的规则">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IcoTrash}" Width="14" Height="14" />
+                            <TextBlock Text="{Binding CleanSelectedText}" Classes="btnText" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="primary" Command="{Binding ScanCommand}"
+                            ToolTip.Tip="扫描全部规则的可清理空间（与勾选状态无关）">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IcoRefresh}" Width="14" Height="14" />
+                            <TextBlock Text="{Binding ScanButtonText}" Classes="btnText" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- 未提权提示 -->
+            <Border Classes="banner warnBanner" IsVisible="{Binding !IsElevated}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <PathIcon Grid.Column="0" Data="{StaticResource IcoAdmin}" Width="14" Height="14"
+                              Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="bannerText" TextWrapping="Wrap"
+                               Text="当前未以管理员身份运行：系统临时文件与更新缓存可能需要提权后才能完整清理。" />
+                    <Button Grid.Column="2" Classes="ghost mini" Content="以管理员重启"
+                            Command="{Binding RestartElevatedCommand}" />
+                </Grid>
+            </Border>
+
+            <!-- 规则加载错误 -->
+            <Border Classes="banner dangerBanner" IsVisible="{Binding HasLoadErrors}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IcoWarning}" Width="14" Height="14"
+                              Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
+                    <TextBlock Classes="bannerText" TextWrapping="Wrap" Text="{Binding LoadErrorsText}" />
+                </StackPanel>
+            </Border>
+
+            <!-- 扫描受限提示：个别规则失败被隔离，不阻断其它规则的结果 -->
+            <Border Classes="banner warnBanner" IsVisible="{Binding HasScanErrors}"
+                    ToolTip.Tip="{Binding ScanErrorsDetailText}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IcoWarning}" Width="14" Height="14"
+                              Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                    <TextBlock Classes="bannerText" TextWrapping="Wrap" Text="{Binding ScanErrorsText}" />
+                </StackPanel>
+            </Border>
+
+            <!-- 扫描 / 清理进度 -->
+            <Border Classes="progressStrip" IsVisible="{Binding OrIsScanningCleaning}">
+                <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <PathIcon Grid.Column="0" Data="{StaticResource IcoRefresh}" Width="13" Height="13"
+                                  Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="sub"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding ProgressText}" Classes="mono muted"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                    <ProgressBar Grid.Row="1" Minimum="0"
+                                 Maximum="{Binding ProgressMaximum}" Value="{Binding ProgressValue}"
+                                 Height="5" />
+                </Grid>
+            </Border>
+
+            <!-- 扫描完成：很干净 -->
+            <Border Classes="banner successBanner" IsVisible="{Binding ShowAllCleanHint}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IcoShieldCheck}" Width="14" Height="14"
+                              Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                    <TextBlock Classes="bannerText" Text="很干净，没有发现可清理的垃圾。" />
+                </StackPanel>
+            </Border>
+
+            <!-- 统计卡 -->
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
+                <Border Grid.Column="0" Classes="card statCard">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="可释放" Classes="sectionLabel" />
+                        <TextBlock Text="{Binding ReclaimableCardText}" Classes="statValue accentValue" />
+                        <TextBlock Text="{Binding ReclaimableHintText}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Classes="card statCard">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="已选" Classes="sectionLabel" />
+                        <TextBlock Text="{Binding SelectedCountText}" Classes="statValue" />
+                        <TextBlock Text="{Binding SelectedHintText}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="card statCard">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="已释放累计" Classes="sectionLabel" />
+                        <TextBlock Text="{Binding TotalFreedText}" Classes="statValue successValue" />
+                        <TextBlock Text="本次会话累计" Classes="muted" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="3" Classes="card statCard">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="规则库" Classes="sectionLabel" />
+                        <TextBlock Text="{Binding LibrarySummaryText}" Classes="statValue smallValue" />
+                        <TextBlock Text="{Binding LibraryDetailText}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+
+        <!-- ==================== 主体：分类导航 + 工具栏 + 卡片列表 ==================== -->
+        <Grid Grid.Row="1" ColumnDefinitions="190,*" ColumnSpacing="14">
+
+            <!-- 左侧分类导航 -->
+            <Border Grid.Column="0" Classes="card" Padding="8,12">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="分类" Classes="sectionLabel" Margin="8,0,0,8" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Categories}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:CategoryFilterItem">
+                                    <Button Classes="catItem"
+                                            Classes.active="{Binding IsSelected}"
+                                            Command="{Binding SelectCommand}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                                            <Border Grid.Column="0" Classes="catBadge">
+                                                <TextBlock Text="{Binding Glyph}" Classes="catGlyph"
+                                                           Classes.catAll="{Binding IsAll}"
+                                                           Classes.catSystem="{Binding IsSystem}"
+                                                           Classes.catBrowser="{Binding IsBrowser}"
+                                                           Classes.catDev="{Binding IsDev}"
+                                                           Classes.catChat="{Binding IsChat}"
+                                                           Classes.catMedia="{Binding IsMedia}"
+                                                           Classes.catOffice="{Binding IsOffice}"
+                                                           Classes.catGame="{Binding IsGame}"
+                                                           Classes.catOther="{Binding IsOther}" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="catName" />
+                                            <StackPanel Grid.Column="2" Orientation="Vertical" VerticalAlignment="Center"
+                                                        HorizontalAlignment="Right">
+                                                <TextBlock Text="{Binding CountText}" Classes="catCount" />
+                                                <TextBlock Text="{Binding ReclaimableText}" Classes="catSize"
+                                                           IsVisible="{Binding HasReclaimable}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- 右侧：筛选工具条 + 卡片列表 -->
+            <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="10">
+
+                <!-- 工具条 -->
+                <StackPanel Grid.Row="0" Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <!-- 搜索框 -->
+                        <Border Grid.Column="0" Classes="searchBox" Width="300" HorizontalAlignment="Left">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                <PathIcon Grid.Column="0" Data="{StaticResource IcoSearch}" Width="15" Height="15"
+                                          Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Classes="borderless" Text="{Binding SearchText, Mode=TwoWay}"
+                                         PlaceholderText="搜索规则、软件名或说明…"
+                                         FontSize="13.5" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" Classes="ghost icon" Width="24" Height="24" MinHeight="24"
+                                        Padding="0" Command="{Binding ClearSearchCommand}"
+                                        IsVisible="{Binding HasSearchText}" ToolTip.Tip="清空搜索">
+                                    <PathIcon Data="{StaticResource IcoClose}" Width="11" Height="11" />
+                                </Button>
+                            </Grid>
+                        </Border>
+
+                        <!-- 快捷勾选 + 结果数 -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <Button Classes="ghost mini" Content="全选" Command="{Binding CheckAllCommand}"
+                                    ToolTip.Tip="勾选全部规则（含危险项，清理前仍需确认）" />
+                            <Button Classes="ghost mini" Content="仅安全" Command="{Binding CheckSafeOnlyCommand}"
+                                    ToolTip.Tip="只勾选安全级规则" />
+                            <Button Classes="ghost mini" Content="全不选" Command="{Binding UncheckAllCommand}"
+                                    ToolTip.Tip="取消勾选全部规则" />
+                            <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}"
+                                    Margin="7,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding ResultCountText}" Classes="muted"
+                                       VerticalAlignment="Center" Margin="2,0,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="风险" Classes="muted" VerticalAlignment="Center" Margin="2,0,2,0" />
+                            <Button Classes="chip" Classes.active="{Binding IsRiskAllSelected}"
+                                    Content="全部" Command="{Binding SetRiskFilterCommand}" CommandParameter="All" />
+                            <Button Classes="chip riskSafe" Classes.active="{Binding IsRiskSafeSelected}"
+                                    Content="安全" Command="{Binding SetRiskFilterCommand}" CommandParameter="Safe" />
+                            <Button Classes="chip riskCaution" Classes.active="{Binding IsRiskCautionSelected}"
+                                    Content="谨慎" Command="{Binding SetRiskFilterCommand}" CommandParameter="Caution" />
+                            <Button Classes="chip riskDangerous" Classes.active="{Binding IsRiskDangerousSelected}"
+                                    Content="危险" Command="{Binding SetRiskFilterCommand}" CommandParameter="Dangerous" />
+                            <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}"
+                                    Margin="4,0" VerticalAlignment="Center" />
+                            <Button Classes="chip" Classes.active="{Binding OnlyVerified}"
+                                    Command="{Binding ToggleOnlyVerifiedCommand}"
+                                    ToolTip.Tip="只显示经过实测且在时效内的规则">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <PathIcon Data="{StaticResource IcoShieldCheck}" Width="13" Height="13" />
+                                    <TextBlock Text="仅已实测" Classes="btnText" FontSize="12" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="ghost mini" Content="清除筛选"
+                                Command="{Binding ClearFiltersCommand}"
+                                IsVisible="{Binding HasActiveFilters}" VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- 卡片列表 -->
+                <Grid Grid.Row="1">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Padding="0,0,6,0">
+                        <ItemsControl ItemsSource="{Binding VisibleGroups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:VisibleCategoryGroup">
+                                    <StackPanel Margin="0,0,0,4">
+                                        <!-- 分组头 -->
+                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8"
+                                              Margin="2,6,2,7">
+                                            <Border Grid.Column="0" Classes="catBadge" Width="22" Height="22"
+                                                    CornerRadius="7" Background="{DynamicResource AccentSoftBrush}"
+                                                    BorderBrush="#1C3D55">
+                                                <TextBlock Text="{Binding Glyph}" Classes="catGlyph" FontSize="11"
+                                                           Foreground="{DynamicResource AccentTextBrush}" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="groupTitle" />
+                                            <Border Grid.Column="2" Height="1" Background="{DynamicResource BorderSubtleBrush}"
+                                                    VerticalAlignment="Center" Margin="4,0" />
+                                            <TextBlock Grid.Column="3" Text="{Binding CountText}" Classes="muted"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="4" Text="{Binding ReclaimableText}"
+                                                       Classes="groupSize" IsVisible="{Binding HasReclaimable}" />
+                                        </Grid>
+
+                                        <!-- 规则卡片 -->
+                                        <ItemsControl ItemsSource="{Binding Rows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:CleanerRow">
+                                                    <CheckBox Theme="{StaticResource RuleCardCheckBoxTheme}"
+                                                              Classes="ruleCard"
+                                                              IsChecked="{Binding IsChecked, Mode=TwoWay}">
+                                                        <Grid RowDefinitions="Auto,Auto">
+                                                            <!-- 主行 -->
+                                                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto"
+                                                                  ColumnSpacing="10">
+                                                                <StackPanel Grid.Column="0" Spacing="5">
+                                                                    <!-- 名称 + 软件名 -->
+                                                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                                                        <TextBlock Text="{Binding Name}" Classes="rowTitle" />
+                                                                        <Border Classes="pill" IsVisible="{Binding HasAppName}">
+                                                                            <TextBlock Text="{Binding AppName}" Classes="pillText" />
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                    <!-- 描述 -->
+                                                                    <TextBlock Text="{Binding Description}" Classes="rowDesc" />
+                                                                    <!-- 徽标行 -->
+                                                                    <WrapPanel Orientation="Horizontal">
+                                                                        <!-- 风险 pill -->
+                                                                        <Border Classes="pill" Margin="0,0,5,3"
+                                                                                Classes.riskSafe="{Binding IsSafe}"
+                                                                                Classes.riskCaution="{Binding IsCaution}"
+                                                                                Classes.riskDangerous="{Binding IsDangerous}">
+                                                                            <TextBlock Text="{Binding RiskText}" Classes="pillText"
+                                                                                       Classes.riskSafe="{Binding IsSafe}"
+                                                                                       Classes.riskCaution="{Binding IsCaution}"
+                                                                                       Classes.riskDangerous="{Binding IsDangerous}" />
+                                                                        </Border>
+                                                                        <!-- 可信度 pill -->
+                                                                        <Border Classes="pill" Margin="0,0,5,3"
+                                                                                IsVisible="{Binding HasTrustBadge}"
+                                                                                Classes.verified="{Binding IsTrustVerified}"
+                                                                                Classes.stale="{Binding IsTrustStale}"
+                                                                                ToolTip.Tip="{Binding TrustDetail}">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                                <PathIcon Data="{StaticResource IcoShieldCheck}" Width="10" Height="10"
+                                                                                          Foreground="{DynamicResource SuccessBrush}"
+                                                                                          IsVisible="{Binding IsTrustVerified}" />
+                                                                                <PathIcon Data="{StaticResource IcoClock}" Width="10" Height="10"
+                                                                                          Foreground="{DynamicResource WarningBrush}"
+                                                                                          IsVisible="{Binding IsTrustStale}" />
+                                                                                <PathIcon Data="{StaticResource IcoInfo}" Width="10" Height="10"
+                                                                                          Foreground="{DynamicResource TextMutedBrush}"
+                                                                                          IsVisible="{Binding IsTrustUnverified}" />
+                                                                                <TextBlock Text="{Binding TrustLabel}" Classes="pillText"
+                                                                                           Classes.verified="{Binding IsTrustVerified}"
+                                                                                           Classes.stale="{Binding IsTrustStale}"
+                                                                                           Classes.mutedPill="{Binding IsTrustUnverified}" />
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                        <!-- 来源 pill -->
+                                                                        <Border Classes="pill source" Margin="0,0,5,3">
+                                                                            <TextBlock Text="{Binding SourceText}" Classes="pillText source" />
+                                                                        </Border>
+                                                                        <!-- 需提权 pill -->
+                                                                        <Border Classes="pill elevation" Margin="0,0,5,3"
+                                                                                IsVisible="{Binding RequiresElevation}">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                                <PathIcon Data="{StaticResource IcoLock}" Width="10" Height="10"
+                                                                                          Foreground="{DynamicResource WarningBrush}" />
+                                                                                <TextBlock Text="需提权" Classes="pillText elevation" />
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                        <!-- 扫描受限 pill -->
+                                                                        <Border Classes="pill elevation" Margin="0,0,5,3"
+                                                                                IsVisible="{Binding HasScanError}"
+                                                                                ToolTip.Tip="{Binding ScanErrorHint}">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                                <PathIcon Data="{StaticResource IcoWarning}" Width="10" Height="10"
+                                                                                          Foreground="{DynamicResource WarningBrush}" />
+                                                                                <TextBlock Text="扫描受限" Classes="pillText elevation" />
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                    </WrapPanel>
+                                                                </StackPanel>
+
+                                                                <!-- 可释放大小 -->
+                                                                <StackPanel Grid.Column="1" VerticalAlignment="Center"
+                                                                            HorizontalAlignment="Right" MinWidth="84" Spacing="1">
+                                                                    <TextBlock Text="{Binding ReclaimableText}" Classes="sizeValue"
+                                                                               Classes.hasValue="{Binding HasReclaimable}" />
+                                                                    <TextBlock Text="可释放" Classes="muted" FontSize="10"
+                                                                               HorizontalAlignment="Right"
+                                                                               IsVisible="{Binding HasReclaimable}" />
+                                                                </StackPanel>
+
+                                                                <!-- 展开详情按钮（独立于勾选；Button 处理点击不会切换 CheckBox） -->
+                                                                <Button Grid.Column="2" Classes="ghost icon expandBtn"
+                                                                        Command="{Binding ToggleDetailsCommand}"
+                                                                        VerticalAlignment="Center"
+                                                                        ToolTip.Tip="展开/收起详情">
+                                                                    <Grid>
+                                                                        <PathIcon Data="{StaticResource IcoChevronDown}" Width="16" Height="16"
+                                                                                  IsVisible="{Binding !IsDetailsOpen}" />
+                                                                        <PathIcon Data="{StaticResource IcoChevronUp}" Width="16" Height="16"
+                                                                                  IsVisible="{Binding IsDetailsOpen}" />
+                                                                    </Grid>
+                                                                </Button>
+                                                            </Grid>
+
+                                                            <!-- 展开详情 -->
+                                                            <Border Grid.Row="1" Classes="detailsPanel"
+                                                                    IsVisible="{Binding IsDetailsOpen}" Margin="0,10,0,0">
+                                                                <StackPanel Spacing="8">
+                                                                    <!-- 清理影响 -->
+                                                                    <StackPanel Spacing="3" IsVisible="{Binding HasImpactAfter}">
+                                                                        <TextBlock Text="清理影响" Classes="sectionLabel" />
+                                                                        <TextBlock Text="{Binding ImpactAfter}" Classes="detailText" />
+                                                                    </StackPanel>
+                                                                    <!-- 注意事项 -->
+                                                                    <StackPanel Spacing="3" IsVisible="{Binding HasWarnings}">
+                                                                        <TextBlock Text="注意事项" Classes="sectionLabel" />
+                                                                        <ItemsControl ItemsSource="{Binding Warnings}">
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate x:DataType="x:String">
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1">
+                                                                                        <PathIcon Data="{StaticResource IcoWarning}" Width="11" Height="11"
+                                                                                                  Foreground="{DynamicResource WarningBrush}"
+                                                                                                  VerticalAlignment="Top" Margin="0,2,0,0" />
+                                                                                        <TextBlock Text="{Binding}" Classes="detailText"
+                                                                                                   Foreground="{DynamicResource WarningBrush}" />
+                                                                                    </StackPanel>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                    </StackPanel>
+                                                                    <!-- 扫描命中的项目（前 3 项） -->
+                                                                    <StackPanel Spacing="3" IsVisible="{Binding HasTopItems}">
+                                                                        <TextBlock Text="扫描命中（按大小前 3 项）" Classes="sectionLabel" />
+                                                                        <ItemsControl ItemsSource="{Binding TopItems}">
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate x:DataType="x:String">
+                                                                                    <TextBlock Text="{Binding}" Classes="detailPath mono"
+                                                                                               ToolTip.Tip="{Binding}" />
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                        <TextBlock Text="{Binding MoreItemsText}" Classes="muted"
+                                                                                   IsVisible="{Binding HasMoreItems}" />
+                                                                    </StackPanel>
+                                                                    <!-- 无逐项路径提示 -->
+                                                                    <TextBlock Text="{Binding NoItemsHint}" Classes="muted"
+                                                                               IsVisible="{Binding HasNoItemsHint}" />
+                                                                    <!-- 扫描受限原因 -->
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                                                                IsVisible="{Binding HasScanError}">
+                                                                        <PathIcon Data="{StaticResource IcoWarning}" Width="12" Height="12"
+                                                                                  Foreground="{DynamicResource WarningBrush}"
+                                                                                  VerticalAlignment="Top" Margin="0,2,0,0" />
+                                                                        <TextBlock Classes="detailText" Foreground="{DynamicResource WarningBrush}"
+                                                                                   Text="{Binding ScanErrorHint}" />
+                                                                    </StackPanel>
+                                                                    <!-- 提权提示 -->
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                                                                IsVisible="{Binding RequiresElevation}">
+                                                                        <PathIcon Data="{StaticResource IcoShield}" Width="12" Height="12"
+                                                                                  Foreground="{DynamicResource WarningBrush}"
+                                                                                  VerticalAlignment="Top" Margin="0,2,0,0" />
+                                                                        <TextBlock Classes="detailText"
+                                                                                   Text="需以管理员身份运行才能完整清理此项；可在页面右上角「以管理员重启」。" />
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </Grid>
+                                                    </CheckBox>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <!-- 空筛选状态 -->
+                    <Border Classes="card emptyState" IsVisible="{Binding IsFilterEmpty}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Spacing="8" HorizontalAlignment="Center">
+                            <Border Width="46" Height="46" CornerRadius="14" HorizontalAlignment="Center"
+                                    Background="{DynamicResource AccentSoftBrush}"
+                                    BorderBrush="#1C3D55" BorderThickness="1">
+                                <PathIcon Data="{StaticResource IcoSearch}" Width="20" Height="20"
+                                          Foreground="{DynamicResource AccentTextBrush}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="没有符合筛选条件的清理项" FontWeight="SemiBold" FontSize="14"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Classes="sub" HorizontalAlignment="Center" TextAlignment="Center"
+                                       Text="换个关键词，或清除筛选查看全部规则。" />
+                            <Button Classes="soft" Content="清除筛选" Command="{Binding ClearFiltersCommand}"
+                                    HorizontalAlignment="Center" Margin="0,4,0,0" MinWidth="96" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- ==================== 底部状态行 ==================== -->
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Border Grid.Column="0" Width="6" Height="6" CornerRadius="3" VerticalAlignment="Center"
+                    Background="{DynamicResource AccentBrush}" />
+            <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="sub"
+                       Foreground="{DynamicResource TextMutedBrush}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                        ToolTip.Tip="当前磁盘分析的路径（清理后自动重新分析）">
+                <PathIcon Data="{StaticResource IcoFolder}" Width="11" Height="11"
+                          Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding AnalysisPathText}" Classes="muted"
+                           MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

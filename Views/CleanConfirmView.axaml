@@ -1,0 +1,362 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DiskAnalyzer.ViewModels"
+        x:Class="DiskAnalyzer.Views.CleanConfirmView"
+        x:DataType="vm:CleanConfirmViewModel"
+        Width="640" MinHeight="420" MaxHeight="760" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" CanResize="False"
+        RequestedThemeVariant="Dark"
+        Background="{DynamicResource WindowBackdropBrush}"
+        Icon="/Assets/app.ico"
+        Title="确认清理">
+
+    <Window.Styles>
+        <!-- 小标签（风险摘要 / 风险徽标 / 元信息） -->
+        <Style Selector="Border.pill">
+            <Setter Property="CornerRadius" Value="999" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- 底部提示横幅 -->
+        <Style Selector="Border.banner">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <!-- 卡片左侧风险色条 -->
+        <Style Selector="Border.riskBar">
+            <Setter Property="Width" Value="3" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0,2" />
+        </Style>
+        <!-- 内容预览内嵌深色面板 -->
+        <Style Selector="Border.previewPanel">
+            <Setter Property="Background" Value="{DynamicResource BgDeepBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+    </Window.Styles>
+
+    <Grid>
+        <!-- 顶部氛围光晕 -->
+        <Border Background="{DynamicResource HeroGlowBrush}" Height="190" VerticalAlignment="Top"
+                IsHitTestVisible="False" />
+
+        <DockPanel Margin="24,20,24,18">
+            <!-- ============ 顶部：标题 + 预计释放 + 风险摘要 ============ -->
+            <StackPanel DockPanel.Dock="Top" Spacing="14">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                    <Border Grid.Column="0" Width="48" Height="48" CornerRadius="14"
+                            Background="{DynamicResource AccentSoftGradientBrush}"
+                            BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1"
+                            VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IcoShieldCheck}" Width="24" Height="24"
+                                  Foreground="{DynamicResource AccentTextBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="确认清理" FontSize="20" FontWeight="Bold" />
+                        <TextBlock Text="请确认将要删除的内容与影响" Classes="sub" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <TextBlock Text="预计释放" Classes="sectionLabel" HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding TotalReclaimableText}" Classes="mono"
+                                   FontSize="32" FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentGradientHorizontalBrush}"
+                                   HorizontalAlignment="Right" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- 风险摘要：语义色标签 -->
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Border Classes="pill" Background="{DynamicResource SuccessSoftBrush}"
+                            IsVisible="{Binding HasSafe}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}"
+                                     VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding SafeSummary}" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="pill" Background="{DynamicResource WarningSoftBrush}"
+                            IsVisible="{Binding HasCaution}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="6" Height="6" Fill="{DynamicResource WarningBrush}"
+                                     VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CautionSummary}" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="pill" Background="{DynamicResource DangerSoftBrush}"
+                            IsVisible="{Binding HasDangerous}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="6" Height="6" Fill="{DynamicResource DangerBrush}"
+                                     VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DangerousSummary}" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{Binding RowCountText}" Classes="muted"
+                               VerticalAlignment="Center" Margin="2,0,0,0" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- ============ 底部：锁定/风险确认横幅 + 按钮 ============ -->
+            <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,12,0,0">
+                <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" />
+
+                <!-- 锁定文件提示 -->
+                <Border Classes="banner" Background="{DynamicResource WarningSoftBrush}"
+                        BorderBrush="{DynamicResource WarningBrush}"
+                        IsVisible="{Binding HasLockedFiles}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <PathIcon Data="{StaticResource IcoWarning}" Width="15" Height="15"
+                                  Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Top"
+                                  Margin="0,1,0,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding LockedHint}" FontSize="12"
+                                   Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" />
+                    </Grid>
+                </Border>
+
+                <!-- Dangerous 类目二次确认 -->
+                <Border Classes="banner" Background="{DynamicResource DangerSoftBrush}"
+                        BorderBrush="{DynamicResource DangerBrush}"
+                        IsVisible="{Binding HasDangerous}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <PathIcon Data="{StaticResource IcoWarning}" Width="15" Height="15"
+                                  Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Top"
+                                  Margin="0,1,0,0" />
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock Text="以下类目风险较高，请仔细确认后再继续。" FontSize="12.5"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}"
+                                       TextWrapping="Wrap" />
+                            <CheckBox IsChecked="{Binding AcknowledgeRisk}"
+                                      Foreground="{DynamicResource TextPrimaryBrush}"
+                                      Content="我已知晓风险，仍要清理这些项目" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 安全提示 + 操作按钮 -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+                          VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IcoInfo}" Width="13" Height="13"
+                                  Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Classes="muted"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Text="删除优先进入回收站（可撤销）；失败项会跳过并写入报告"
+                                   TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <Button Classes="ghost" MinWidth="88" Click="OnCancel">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource IcoClose}" Width="12" Height="12"
+                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                          VerticalAlignment="Center" />
+                                <TextBlock Text="取消" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="primary" MinWidth="120" Click="OnConfirm"
+                                IsEnabled="{Binding CanConfirm}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource IcoCheck}" Width="14" Height="14"
+                                          Foreground="{DynamicResource TextOnAccentBrush}"
+                                          VerticalAlignment="Center" />
+                                <TextBlock Text="确认清理" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextOnAccentBrush}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+
+            <!-- ============ 逐类卡片（可滚动） ============ -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Margin="0,4,0,0">
+                <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ConfirmRow">
+                            <Border Classes="card" Margin="0,0,2,10" Padding="14,12">
+                                <Grid ColumnDefinitions="3,*,Auto" ColumnSpacing="12">
+                                    <!-- 左侧风险色条 -->
+                                    <Border Grid.Column="0" Classes="riskBar"
+                                            Background="{DynamicResource SuccessBrush}"
+                                            IsVisible="{Binding IsSafe}" />
+                                    <Border Grid.Column="0" Classes="riskBar"
+                                            Background="{DynamicResource WarningBrush}"
+                                            IsVisible="{Binding IsCaution}" />
+                                    <Border Grid.Column="0" Classes="riskBar"
+                                            Background="{DynamicResource DangerBrush}"
+                                            IsVisible="{Binding IsDangerous}" />
+
+                                    <!-- 主体信息 -->
+                                    <StackPanel Grid.Column="1" Spacing="7">
+                                        <!-- 风险徽标 + 名称 -->
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Border Classes="pill" Background="{DynamicResource SuccessSoftBrush}"
+                                                    IsVisible="{Binding IsSafe}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <Ellipse Width="6" Height="6"
+                                                             Fill="{DynamicResource SuccessBrush}"
+                                                             VerticalAlignment="Center" />
+                                                    <TextBlock Text="安全" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource SuccessBrush}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Classes="pill" Background="{DynamicResource WarningSoftBrush}"
+                                                    IsVisible="{Binding IsCaution}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <Ellipse Width="6" Height="6"
+                                                             Fill="{DynamicResource WarningBrush}"
+                                                             VerticalAlignment="Center" />
+                                                    <TextBlock Text="谨慎" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource WarningBrush}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Classes="pill" Background="{DynamicResource DangerSoftBrush}"
+                                                    IsVisible="{Binding IsDangerous}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <Ellipse Width="6" Height="6"
+                                                             Fill="{DynamicResource DangerBrush}"
+                                                             VerticalAlignment="Center" />
+                                                    <TextBlock Text="危险" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource DangerBrush}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+
+                                        <!-- 权限 / 可信度徽标 -->
+                                        <StackPanel Orientation="Horizontal" Spacing="8"
+                                                    IsVisible="{Binding HasMeta}">
+                                            <Border Classes="pill" Background="{DynamicResource BgRaisedBrush}"
+                                                    IsVisible="{Binding RequiresElevation}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <PathIcon Data="{StaticResource IcoAdmin}" Width="11"
+                                                              Height="11"
+                                                              Foreground="{DynamicResource WarningBrush}"
+                                                              VerticalAlignment="Center" />
+                                                    <TextBlock Text="需管理员权限" FontSize="10.5"
+                                                               Foreground="{DynamicResource WarningBrush}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Classes="pill" Background="{DynamicResource InfoSoftBrush}"
+                                                    IsVisible="{Binding HasTrustBadge}"
+                                                    ToolTip.Tip="{Binding TrustDetail}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <PathIcon Data="{StaticResource IcoShieldCheck}" Width="11"
+                                                              Height="11"
+                                                              Foreground="{DynamicResource AccentTextBrush}"
+                                                              VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding TrustBadge}" FontSize="10.5"
+                                                               Foreground="{DynamicResource AccentTextBrush}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+
+                                        <!-- 描述 -->
+                                        <TextBlock Text="{Binding Description}" Classes="sub"
+                                                   TextWrapping="Wrap" />
+
+                                        <!-- 清理后影响 -->
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6"
+                                              IsVisible="{Binding HasAfter}">
+                                            <PathIcon Data="{StaticResource IcoChevronRight}" Width="12"
+                                                      Height="12"
+                                                      Foreground="{DynamicResource AccentTextBrush}"
+                                                      VerticalAlignment="Top" Margin="0,2,0,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding After}" FontSize="12"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                        </Grid>
+
+                                        <!-- 警告列表 -->
+                                        <ItemsControl ItemsSource="{Binding Warnings}"
+                                                      IsVisible="{Binding HasWarnings}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6"
+                                                          Margin="0,1,0,0">
+                                                        <PathIcon Data="{StaticResource IcoWarning}" Width="12"
+                                                                  Height="12"
+                                                                  Foreground="{DynamicResource WarningBrush}"
+                                                                  VerticalAlignment="Top" Margin="0,2,0,0" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding}" FontSize="11.5"
+                                                                   Foreground="{DynamicResource WarningBrush}"
+                                                                   TextWrapping="Wrap" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <!-- 不可恢复提示 -->
+                                        <Border Background="{DynamicResource DangerSoftBrush}"
+                                                CornerRadius="8" Padding="8,5"
+                                                IsVisible="{Binding Irreversible}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <PathIcon Data="{StaticResource IcoWarning}" Width="12"
+                                                          Height="12"
+                                                          Foreground="{DynamicResource DangerBrush}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="不可恢复，删除后无法找回" FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource DangerBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Top-N 大项预览 -->
+                                        <Border Classes="previewPanel" IsVisible="{Binding HasTopItems}">
+                                            <StackPanel Spacing="4">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="内容预览" Classes="sectionLabel"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ItemCountText}"
+                                                               Classes="muted" VerticalAlignment="Center" />
+                                                </Grid>
+                                                <ItemsControl ItemsSource="{Binding TopItems}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="x:String">
+                                                            <TextBlock Text="{Binding}" Classes="mono"
+                                                                       FontSize="11"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip.Tip="{Binding}" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock Text="{Binding MoreText}" Classes="muted"
+                                                           IsVisible="{Binding HasMoreText}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- 右侧：可释放大小 -->
+                                    <StackPanel Grid.Column="2" Spacing="2" HorizontalAlignment="Right"
+                                                VerticalAlignment="Top">
+                                        <TextBlock Text="可释放" Classes="sectionLabel"
+                                                   HorizontalAlignment="Right" />
+                                        <TextBlock Text="{Binding ReclaimableText}" Classes="mono"
+                                                   FontSize="15" FontWeight="Bold"
+                                                   Foreground="{DynamicResource AccentTextBrush}"
+                                                   HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+    </Grid>
+</Window>

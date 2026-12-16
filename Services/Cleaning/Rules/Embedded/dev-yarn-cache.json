@@ -1,0 +1,22 @@
+{
+  "id": "dev.yarn.cache",
+  "name": "Yarn 缓存",
+  "category": "dev",
+  "appName": "Yarn",
+  "icon": "🛠️",
+  "risk": "safe",
+  "description": "Yarn 包管理器缓存，删除后下次安装时重新下载。",
+  "impact": {
+    "after": "下次 yarn install 稍慢；已安装的依赖不受影响。",
+    "warnings": [],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Yarn/Cache"
+    }
+  ],
+  "verification": "unverified"
+}

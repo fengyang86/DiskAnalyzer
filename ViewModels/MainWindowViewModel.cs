@@ -1,0 +1,836 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DiskAnalyzer.Models;
+using DiskAnalyzer.Services;
+
+namespace DiskAnalyzer.ViewModels;
+
+/// <summary>Top-level pages of the app shell (sidebar navigation).</summary>
+public enum AppPage
+{
+    Analyze,
+    Treemap,
+    Clean,
+    Assistant,
+}
+
+public partial class MainWindowViewModel : ViewModelBase
+{
+    private CancellationTokenSource? _cts;
+    private DiskScanner? _scanner;
+    private FileSystemNode? _root;
+    private DispatcherTimer? _uiTimer;
+    private long _estimatedTotal;
+    // All nodes whose size grows during the scan, refreshed on each UI tick.
+    private readonly List<FileSystemNode> _liveNodes = new();
+    // Throttle counter for percent-bar refresh on large trees.
+    private int _refreshTick;
+    private DateTime _scanStart;
+    private CancellationTokenSource? _filterCts;
+    private DispatcherTimer? _toastTimer;
+
+    // ---------------------------------------------------------------- shell
+
+    [ObservableProperty] private AppPage _activePage = AppPage.Analyze;
+
+    public bool IsAnalyzePage => ActivePage == AppPage.Analyze;
+    public bool IsTreemapPage => ActivePage == AppPage.Treemap;
+    public bool IsCleanPage => ActivePage == AppPage.Clean;
+    public bool IsAssistantPage => ActivePage == AppPage.Assistant;
+
+    partial void OnActivePageChanged(AppPage value)
+    {
+        OnPropertyChanged(nameof(IsAnalyzePage));
+        OnPropertyChanged(nameof(IsTreemapPage));
+        OnPropertyChanged(nameof(IsCleanPage));
+        OnPropertyChanged(nameof(IsAssistantPage));
+        OnPropertyChanged(nameof(ShellStatusText));
+    }
+
+    [RelayCommand]
+    private void Navigate(string? page)
+    {
+        if (Enum.TryParse<AppPage>(page, ignoreCase: true, out var target))
+            ActivePage = target;
+    }
+
+    // -------------------------------------------------------- toast / drop
+
+    [ObservableProperty] private string _toastText = "";
+    [ObservableProperty] private bool _isToastVisible;
+    [ObservableProperty] private bool _isDragOver;
+
+    /// <summary>Show a transient confirmation message at the bottom of the window.</summary>
+    public void ShowToast(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        ToastText = message;
+        IsToastVisible = true;
+        _toastTimer?.Stop();
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.6) };
+        _toastTimer.Tick += OnToastTick;
+        _toastTimer.Start();
+    }
+
+    private void OnToastTick(object? sender, EventArgs e)
+    {
+        IsToastVisible = false;
+        _toastTimer?.Stop();
+    }
+
+    /// <summary>Handle a folder (or file, whose folder is used) dropped onto the window.</summary>
+    public async Task AnalyzeDroppedPathAsync(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        if (File.Exists(path))
+            path = Path.GetDirectoryName(path) ?? path;
+        if (!Directory.Exists(path))
+        {
+            ShowToast("仅支持分析文件夹路径");
+            return;
+        }
+        ActivePage = AppPage.Analyze;
+        SelectedPath = path;
+        if (!CanScan())
+        {
+            ShowToast("正在扫描中，请稍候或先取消当前扫描");
+            return;
+        }
+        await ScanAsync();
+    }
+
+    // ------------------------------------------------------------ analysis
+
+    [ObservableProperty] private string? _selectedPath;
+    [ObservableProperty] private bool _isScanning;
+    [ObservableProperty] private string _statusText = "选择一个磁盘或目录开始扫描";
+
+    /// <summary>Bottom-bar text: the live scan status on the analysis page, a quiet hint elsewhere.</summary>
+    public string ShellStatusText => ActivePage switch
+    {
+        AppPage.Analyze => StatusText,
+        AppPage.Treemap => "方块图 · 悬停查看完整路径，点击方块下钻，顶部返回上级",
+        AppPage.Clean => "垃圾清理 · 扫描 → 勾选 → 确认清理（优先进入回收站，可撤销）",
+        _ => "AI 诊断 · 只读诊断与建议；删除永远在「垃圾清理」页由你确认",
+    };
+    partial void OnStatusTextChanged(string value) => OnPropertyChanged(nameof(ShellStatusText));
+    // 列表页顶部的总览统计（扫描完成后填充）。
+    [ObservableProperty] private string _statsText = "";
+    [ObservableProperty] private string _progressText = "";
+    [ObservableProperty] private long _totalSize;
+    [ObservableProperty] private double _scanPercent;
+    [ObservableProperty] private bool _isPercentKnown;
+    [ObservableProperty] private FileSystemNode? _treemapRoot;
+    // Bumped every UI tick so the treemap re-renders live during scanning.
+    [ObservableProperty] private int _scanTick;
+
+    // Summary cards on the analysis page.
+    [ObservableProperty] private bool _hasAnalysis;
+    [ObservableProperty] private int _totalFiles;
+    [ObservableProperty] private int _totalFolders;
+    [ObservableProperty] private string _elapsedText = "—";
+
+    public string TotalSizeText => SizeFormatter.Format(TotalSize);
+    public string TotalFilesText => $"{TotalFiles:N0}";
+    public string TotalFoldersText => $"{TotalFolders:N0}";
+
+    partial void OnTotalSizeChanged(long value) => OnPropertyChanged(nameof(TotalSizeText));
+    partial void OnTotalFilesChanged(int value) => OnPropertyChanged(nameof(TotalFilesText));
+    partial void OnTotalFoldersChanged(int value) => OnPropertyChanged(nameof(TotalFoldersText));
+
+    [ObservableProperty] private bool _isElevated = ElevationService.IsRunningAsAdministrator();
+    public bool IsNotElevated => !IsElevated;
+
+    [RelayCommand]
+    private void RestartElevated()
+    {
+        if (ElevationService.RelaunchElevated())
+        {
+            // Close this instance; the elevated one takes over.
+            Environment.Exit(0);
+        }
+        else
+        {
+            ShowToast("提权失败或被取消。");
+        }
+    }
+
+    // ------------------------------------------------------------- sorting
+
+    public enum SortKey { Size, Name, Modified, Extension }
+
+    public record SortOption(string Label, SortKey Key, bool Ascending);
+
+    public List<SortOption> SortOptions { get; } = new()
+    {
+        new("大小（降序）", SortKey.Size, false),
+        new("大小（升序）", SortKey.Size, true),
+        new("名称（A→Z）", SortKey.Name, true),
+        new("名称（Z→A）", SortKey.Name, false),
+        new("修改时间（新→旧）", SortKey.Modified, false),
+        new("修改时间（旧→新）", SortKey.Modified, true),
+        new("扩展名（A→Z）", SortKey.Extension, true),
+        new("扩展名（Z→A）", SortKey.Extension, false),
+    };
+
+    private SortOption _selectedSort = null!;
+    public SortOption SelectedSort
+    {
+        get => _selectedSort;
+        set
+        {
+            if (SetProperty(ref _selectedSort, value))
+            {
+                OnPropertyChanged(nameof(SortDirectionGlyph));
+                OnPropertyChanged(nameof(IsSortSize));
+                OnPropertyChanged(nameof(IsSortName));
+                OnPropertyChanged(nameof(IsSortModified));
+                OnPropertyChanged(nameof(IsSortExtension));
+                OnPropertyChanged(nameof(SortGlyphName));
+                OnPropertyChanged(nameof(SortGlyphSize));
+                OnPropertyChanged(nameof(SortGlyphModified));
+                OnPropertyChanged(nameof(SortGlyphExtension));
+                // 绑定路径：选择变化立即重排（扫描中也生效，扫描完成后 FinalizeTree 会再统一排一次）。
+                if (_root is not null)
+                    ReSortTree();
+            }
+        }
+    }
+
+    // ↑ ascending, ↓ descending — shown next to the active sort column.
+    public string SortDirectionGlyph => SelectedSort?.Ascending == true ? "↑" : "↓";
+
+    public bool IsSortSize => SelectedSort.Key == SortKey.Size;
+    public bool IsSortName => SelectedSort.Key == SortKey.Name;
+    public bool IsSortModified => SelectedSort.Key == SortKey.Modified;
+    public bool IsSortExtension => SelectedSort.Key == SortKey.Extension;
+    public string SortGlyphSize => IsSortSize ? SortDirectionGlyph : "";
+    public string SortGlyphName => IsSortName ? SortDirectionGlyph : "";
+    public string SortGlyphModified => IsSortModified ? SortDirectionGlyph : "";
+    public string SortGlyphExtension => IsSortExtension ? SortDirectionGlyph : "";
+
+    // Driven by header clicks (SortByCommand). Kept public for tests and
+    // programmatic callers (e.g. Ctrl+S style presets later).
+    public void ApplySort(SortOption option)
+    {
+        SelectedSort = option;   // setter 内完成重排
+    }
+
+    /// <summary>Click a column header: sort by that column, toggling direction when already active.</summary>
+    [RelayCommand]
+    private void SortBy(string? column)
+    {
+        if (string.IsNullOrEmpty(column) || !Enum.TryParse<SortKey>(column, ignoreCase: true, out var key))
+            return;
+        bool ascending;
+        if (SelectedSort.Key == key)
+            ascending = !SelectedSort.Ascending;
+        else
+            ascending = key is SortKey.Name or SortKey.Extension; // text asc, size/date largest/newest first
+        var option = SortOptions.First(o => o.Key == key && o.Ascending == ascending);
+        ApplySort(option);
+    }
+
+    // --------------------------------------------------------- tree filter
+
+    [ObservableProperty] private string _filterText = "";
+    [ObservableProperty] private string _filterSummary = "";
+    public bool HasFilterSummary => FilterSummary.Length > 0;
+    public bool IsFilterNoMatch => FilterSummary == "没有匹配的项目";
+    partial void OnFilterSummaryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasFilterSummary));
+        OnPropertyChanged(nameof(IsFilterNoMatch));
+    }
+
+    partial void OnFilterTextChanged(string value) => ScheduleFilter(value);
+
+    private void ScheduleFilter(string value)
+    {
+        _filterCts?.Cancel();
+        _filterCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _filterCts = cts;
+        var term = value;
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(160, cts.Token); }
+            catch (OperationCanceledException) { return; }
+            if (cts.IsCancellationRequested) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!cts.IsCancellationRequested)
+                    ApplyFilter(term);
+            });
+        });
+    }
+
+    /// <summary>
+    /// Folder browser state: the current directory whose children are listed.
+    /// Navigating the tree is done by double-clicking folders / breadcrumbs,
+    /// which keeps every row in the flat list aligned on the same columns.
+    /// </summary>
+    [ObservableProperty] private FileSystemNode? _currentNode;
+
+    public ObservableCollection<FileSystemNode>? CurrentItems => CurrentNode?.Children;
+    public ObservableCollection<Crumb> Breadcrumbs { get; } = new();
+    public string CurrentName => CurrentNode?.Name ?? "";
+    public string CurrentPathText => CurrentNode?.FullPath ?? "";
+    public string CurrentSizeText => CurrentNode is null ? "" : SizeFormatter.Format(CurrentNode.Size);
+    public string CurrentCountText => CurrentNode is null ? "" : $"{CurrentNode.Children.Count:N0} 项";
+    public bool IsCurrentEmpty => CurrentNode is null || CurrentNode.Children.Count == 0;
+
+    partial void OnCurrentNodeChanged(FileSystemNode? value)
+    {
+        OnPropertyChanged(nameof(CurrentItems));
+        RebuildBreadcrumbs();
+        ApplyFilter(FilterText);
+        GoUpCommand.NotifyCanExecuteChanged();
+        GoRootCommand.NotifyCanExecuteChanged();
+    }
+
+    private void RebuildBreadcrumbs()
+    {
+        Breadcrumbs.Clear();
+        if (CurrentNode is null)
+        {
+            OnPropertyChanged(nameof(CurrentName));
+            OnPropertyChanged(nameof(CurrentPathText));
+            OnPropertyChanged(nameof(CurrentSizeText));
+            OnPropertyChanged(nameof(CurrentCountText));
+            OnPropertyChanged(nameof(IsCurrentEmpty));
+            return;
+        }
+        var chain = new List<FileSystemNode>();
+        for (var n = CurrentNode; n is not null; n = n.Parent) chain.Add(n);
+        chain.Reverse();
+        for (var i = 0; i < chain.Count; i++)
+            Breadcrumbs.Add(new Crumb(chain[i], chain[i].Name, i == chain.Count - 1, NavigateToNode));
+        OnPropertyChanged(nameof(CurrentName));
+        OnPropertyChanged(nameof(CurrentPathText));
+        OnPropertyChanged(nameof(CurrentSizeText));
+        OnPropertyChanged(nameof(CurrentCountText));
+        OnPropertyChanged(nameof(IsCurrentEmpty));
+    }
+
+    /// <summary>Navigate the folder browser into a directory node.</summary>
+    public void NavigateToNode(FileSystemNode node)
+    {
+        if (node.IsDirectory)
+            CurrentNode = node;
+    }
+
+    private bool CanGoUp() => CurrentNode?.Parent is not null;
+
+    [RelayCommand(CanExecute = nameof(CanGoUp))]
+    private void GoUp()
+    {
+        if (CurrentNode?.Parent is not null)
+            CurrentNode = CurrentNode.Parent;
+    }
+
+    [RelayCommand]
+    private void GoRoot()
+    {
+        if (_root is not null)
+            CurrentNode = _root;
+    }
+
+    /// <summary>Apply the name filter to the current directory's children only.</summary>
+    private void ApplyFilter(string term)
+    {
+        if (CurrentNode is null) return;
+        var t = term.Trim();
+        var matches = 0;
+        foreach (var c in CurrentNode.Children)
+        {
+            var hit = t.Length == 0 || c.Name.Contains(t, StringComparison.OrdinalIgnoreCase);
+            c.IsFilterMatch = hit;
+            if (hit && t.Length > 0) matches++;
+        }
+        FilterSummary = t.Length == 0
+            ? ""
+            : (matches > 0 ? $"匹配 {matches:N0} 项" : "没有匹配的项目");
+    }
+
+    // -------------------------------------------------------------- drives
+
+    private ObservableCollection<FileSystemNode> _roots = new();
+    public ObservableCollection<FileSystemNode> Roots
+    {
+        get => _roots;
+        set { if (!ReferenceEquals(_roots, value)) { _roots = value; OnPropertyChanged(); } }
+    }
+
+    public ObservableCollection<string> Drives { get; } = new();
+
+    /// <summary>Ready drives rendered as quick-start cards in the empty state.</summary>
+    public ObservableCollection<DriveCard> DriveCards { get; } = new();
+
+    /// <summary>Compact drive chips in the analysis header (click = scan that drive).</summary>
+    public ObservableCollection<DriveOption> DriveOptions { get; } = new();
+
+    // The disk-cleaning module has its own ViewModel.
+    public CleanViewModel Clean { get; } = new();
+
+    // Scoped read-only AI assistant (diagnosis + suggestions; never deletes).
+    public AssistantViewModel Assistant { get; } = new();
+
+    public Func<Task<string?>>? FolderPickerAsync { get; set; }
+
+    public MainWindowViewModel()
+    {
+        _selectedSort = SortOptions[0];
+        LoadDrives();
+        SelectedPath = Drives.FirstOrDefault();
+        // 联动：清理完成后自动重新分析磁盘占用。
+        Clean.CleanCompleted += OnCleanCompleted;
+    }
+
+    partial void OnSelectedPathChanged(string? value)
+    {
+        Clean.AnalysisPath = value ?? "";
+        Assistant.CurrentPath = value ?? "";
+    }
+
+    private async void OnCleanCompleted()
+    {
+        if (_root is not null && !IsScanning)
+        {
+            StatusText = "清理完成，正在重新分析磁盘占用…";
+            await ScanAsync();
+        }
+    }
+
+    private void LoadDrives()
+    {
+        Drives.Clear();
+        DriveCards.Clear();
+        DriveOptions.Clear();
+        try
+        {
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (!d.IsReady) continue;
+                    Drives.Add(d.RootDirectory.FullName);
+                    DriveCards.Add(new DriveCard(d, AnalyzeDrive));
+                    DriveOptions.Add(new DriveOption(d, AnalyzeDrive));
+                }
+                catch { /* skip unreadable drive */ }
+            }
+        }
+        catch { /* enumeration failed; text input still works */ }
+    }
+
+    /// <summary>Quick-start: set the path (and switch to the analysis page) then scan the drive.</summary>
+    private async void AnalyzeDrive(string root)
+    {
+        ActivePage = AppPage.Analyze;
+        SelectedPath = root;
+        if (!CanScan())
+        {
+            ShowToast("正在扫描中，请稍候或先取消当前扫描");
+            return;
+        }
+        await ScanAsync();
+    }
+
+    [RelayCommand]
+    private async Task BrowseAsync()
+    {
+        if (FolderPickerAsync is null) return;
+        var picked = await FolderPickerAsync();
+        if (!string.IsNullOrEmpty(picked)) SelectedPath = picked;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanScan))]
+    private async Task ScanAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SelectedPath) || !Directory.Exists(SelectedPath))
+        {
+            StatusText = "路径无效，请选择一个有效的目录";
+            return;
+        }
+
+        _cts = new CancellationTokenSource();
+        IsScanning = true;
+        ScanCommand.NotifyCanExecuteChanged();
+        CancelCommand.NotifyCanExecuteChanged();
+        StatusText = $"正在扫描 {SelectedPath} …";
+        ProgressText = "";
+        ScanPercent = 0;
+        StatsText = "";
+        TotalSize = 0;
+        TotalFiles = 0;
+        TotalFolders = 0;
+        ElapsedText = "0.0s";
+        FilterText = "";
+        FilterSummary = "";
+        Roots.Clear();
+        _liveNodes.Clear();
+
+        _estimatedTotal = EstimateUsedSpace(SelectedPath);
+        IsPercentKnown = _estimatedTotal > 0;
+        _scanStart = DateTime.Now;
+
+        _scanner = new DiskScanner();
+        _root = _scanner.CreateRoot(SelectedPath);
+        _root.IsExpanded = true;
+        HasAnalysis = true;
+        Roots.Add(_root);
+        CurrentNode = _root;
+        _liveNodes.Add(_root);
+        TreemapRoot = _root;   // feed the treemap immediately for live rendering
+
+        // Drive the live tree updates on the UI thread at ~5 fps.
+        _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _uiTimer.Tick += (_, _) => PumpUi();
+        _uiTimer.Start();
+
+        try
+        {
+            await _scanner.ScanAsync(_root, _cts.Token);
+            _uiTimer.Stop();
+            PumpUi();              // final drain
+            FinalizeTree(_root);
+
+            TotalSize = _root.Size;
+            TotalFolders = _root.DirectoryCount;
+            // _root.FileCount is direct children only; use the scanner's running
+            // total for the real file count. DirectoryCount is already recursive.
+            var totalFiles = _scanner?.FilesSoFar ?? _root.FileCount;
+            TotalFiles = totalFiles;
+            ScanPercent = 100;
+            TreemapRoot = _root;   // feed the treemap view
+            var elapsed = DateTime.Now - _scanStart;
+            ElapsedText = $"{elapsed.TotalSeconds:0.0}s";
+            StatsText = $"总计 {SizeFormatter.Format(_root.Size)} · {totalFiles:N0} 个文件 · {_root.DirectoryCount:N0} 个文件夹";
+            StatusText = $"完成：{SizeFormatter.Format(_root.Size)} · " +
+                         $"{totalFiles:N0} 个文件 · {_root.DirectoryCount:N0} 个文件夹 · " +
+                         $"用时 {elapsed.TotalSeconds:0.0}s";
+            ProgressText = "";
+            // If the user typed a filter while scanning, apply it to the fresh tree.
+            if (!string.IsNullOrWhiteSpace(FilterText))
+                ApplyFilter(FilterText);
+            OnPropertyChanged(nameof(CurrentItems));
+            OnPropertyChanged(nameof(IsCurrentEmpty));
+            OnPropertyChanged(nameof(CurrentCountText));
+            OnPropertyChanged(nameof(CurrentSizeText));
+        }
+        catch (OperationCanceledException)
+        {
+            _uiTimer.Stop();
+            PumpUi();
+            TotalFiles = _scanner?.FilesSoFar ?? 0;
+            TotalFolders = _root.DirectoryCount;
+            StatsText = $"已统计 {SizeFormatter.Format(_root.Size)} · {(_scanner?.FilesSoFar ?? 0):N0} 个文件";
+            ElapsedText = $"{(DateTime.Now - _scanStart).TotalSeconds:0.0}s";
+            StatusText = "扫描已取消";
+            ProgressText = "";
+        }
+        catch (Exception ex)
+        {
+            _uiTimer.Stop();
+            StatsText = "";
+            StatusText = $"扫描出错：{ex.Message}";
+            ProgressText = "";
+        }
+        finally
+        {
+            IsScanning = false;
+            _cts?.Dispose();
+            _cts = null;
+            ScanCommand.NotifyCanExecuteChanged();
+            CancelCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    // Attach newly discovered directories and publish accumulated sizes.
+    private void PumpUi()
+    {
+        if (_scanner is null) return;
+
+        // 当前排序比较器：扫描中发现的新节点按排序插入到正确位置，
+        // 保证扫描过程中树就大致按所选排序模式显示（目录大小仍在增长，
+        // 位置会随之近似，扫描完成由 FinalizeTree 精确排一次）。
+        var cmp = CurrentComparison();
+
+        var attachedAny = false;
+        while (_scanner.Pending.TryDequeue(out var pending))
+        {
+            InsertSorted(pending.Parent.Children, pending.Child, cmp);
+            if (pending.Child.IsDirectory)
+            {
+                // Directories keep growing; refresh them every tick.
+                _liveNodes.Add(pending.Child);
+            }
+            else
+            {
+                // Files have a fixed size — publish once, don't track per-tick.
+                pending.Child.PublishFromBackground();
+            }
+            attachedAny = true;
+        }
+
+        foreach (var n in _liveNodes)
+            n.PublishFromBackground();
+
+        if (_root is not null)
+        {
+            TotalSize = _root.Size;
+            TotalFiles = _scanner.FilesSoFar;
+            TotalFolders = _root.DirectoryCount;
+            ElapsedText = $"{(DateTime.Now - _scanStart).TotalSeconds:0.0}s";
+            OnPropertyChanged(nameof(CurrentSizeText));
+            OnPropertyChanged(nameof(CurrentCountText));
+            OnPropertyChanged(nameof(IsCurrentEmpty));
+            if (attachedAny && !string.IsNullOrEmpty(FilterText))
+                ApplyFilter(FilterText);
+        }
+
+        if (IsPercentKnown)
+        {
+            var bytes = _scanner.BytesSoFar;
+            var pct = (double)bytes / _estimatedTotal * 100.0;
+            ScanPercent = pct > 99 ? 99 : pct;
+            ProgressText = $"约 {ScanPercent:0.0}% · 已统计 {_scanner.FilesSoFar:N0} 个文件 · {SizeFormatter.Format(bytes)}";
+        }
+        else
+        {
+            ProgressText = $"已统计 {_scanner.FilesSoFar:N0} 个文件 · {SizeFormatter.Format(_scanner.BytesSoFar)}";
+        }
+
+        // Keep percentage bars meaningful as the root total climbs. On huge
+        // drives _liveNodes can reach 100k+; throttle the percent refresh so we
+        // don't fire a PropertyChanged storm every tick. Size updates still
+        // happen every tick (PublishFromBackground already skips unchanged nodes).
+        if (attachedAny || IsScanning)
+        {
+            if (_liveNodes.Count < 5000 || _refreshTick++ % 5 == 0)
+                foreach (var n in _liveNodes) n.RefreshPercent();
+        }
+
+        // Bump the tick so the treemap re-renders this frame.
+        ScanTick++;
+    }
+
+    // Cap children per folder so scanning an entire drive doesn't create
+    // hundreds of thousands of TreeView nodes. Extra items fold into one summary.
+    private const int MaxChildrenPerDir = 200;
+
+    private Comparison<FileSystemNode> CurrentComparison()
+    {
+        var key = SelectedSort.Key;
+        var asc = SelectedSort.Ascending;
+        Comparison<FileSystemNode> cmp = key switch
+        {
+            SortKey.Name => (a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
+            SortKey.Modified => (a, b) => a.LastModified.CompareTo(b.LastModified),
+            SortKey.Extension => (a, b) => string.Compare(a.Extension, b.Extension, StringComparison.OrdinalIgnoreCase),
+            _ => (a, b) => a.Size.CompareTo(b.Size),
+        };
+        return asc ? cmp : (a, b) => cmp(b, a);
+    }
+
+    // Reorder the already-built tree in place (no re-scan) per the current sort.
+    private void ReSortTree()
+    {
+        if (_root is null) return;
+        var cmp = CurrentComparison();
+        ReSortNode(_root, cmp);
+        _root.RefreshPercent();
+        foreach (var c in EnumerateTree(_root)) c.RefreshPercent();
+
+        // Replace the entire Roots collection so the TreeView binding
+        // re-evaluates everything from scratch. The setter already fires
+        // PropertyChanged, so no extra notification is needed here.
+        Roots = new ObservableCollection<FileSystemNode> { _root };
+        OnPropertyChanged(nameof(CurrentItems));
+        OnPropertyChanged(nameof(IsCurrentEmpty));
+
+        ScanTick++;   // nudge the treemap to repaint
+    }
+
+    private static void ReSortNode(FileSystemNode node, Comparison<FileSystemNode> cmp)
+    {
+        if (node.Children.Count > 1)
+        {
+            var ordered = new List<FileSystemNode>(node.Children);
+            ordered.Sort(cmp);
+            node.Children = new ObservableCollection<FileSystemNode>(ordered);
+        }
+        foreach (var c in node.Children)
+            if (c.IsDirectory) ReSortNode(c, cmp);
+    }
+
+    // 二分定位插入：扫描中发现的新节点按当前排序插入到正确位置。
+    private static void InsertSorted(ObservableCollection<FileSystemNode> children,
+        FileSystemNode child, Comparison<FileSystemNode> cmp)
+    {
+        int lo = 0, hi = children.Count;
+        while (lo < hi)
+        {
+            var mid = (lo + hi) / 2;
+            if (cmp(child, children[mid]) <= 0) hi = mid;
+            else lo = mid + 1;
+        }
+        children.Insert(lo, child);
+    }
+
+    private void FinalizeTree(FileSystemNode node)
+    {
+        var cmp = CurrentComparison();
+        FinalizeNode(node, cmp);
+        // Every directory's Children collection was replaced during finalize.
+        OnPropertyChanged(nameof(CurrentItems));
+        OnPropertyChanged(nameof(IsCurrentEmpty));
+        OnPropertyChanged(nameof(CurrentCountText));
+        OnPropertyChanged(nameof(CurrentSizeText));
+        ApplyFilter(FilterText);
+    }
+
+    private static void FinalizeNode(FileSystemNode node, Comparison<FileSystemNode> cmp)
+    {
+        // Merge background-collected files with already-attached subdirectories.
+        var files = node.TakeBgFiles();
+        foreach (var f in files) f.PublishFromBackground();
+
+        var all = new List<FileSystemNode>(node.Children.Count + files.Count);
+        all.AddRange(node.Children);   // subdirectories attached during the scan
+        all.AddRange(files);
+        // Always keep the largest items (top-N capping is by size); display
+        // order is applied afterward per the chosen sort.
+        all.Sort((a, b) => b.Size.CompareTo(a.Size));
+
+        List<FileSystemNode> kept;
+        if (all.Count <= MaxChildrenPerDir)
+        {
+            kept = all;
+        }
+        else
+        {
+            kept = new List<FileSystemNode>(MaxChildrenPerDir + 1);
+            long otherSize = 0;
+            var otherCount = 0;
+            for (var i = 0; i < all.Count; i++)
+            {
+                if (i < MaxChildrenPerDir) kept.Add(all[i]);
+                else { otherSize += all[i].Size; otherCount++; }
+            }
+            var summary = new FileSystemNode
+            {
+                Name = $"… 其余 {otherCount:N0} 项",
+                FullPath = node.FullPath,
+                Kind = NodeKind.File,
+                Parent = node
+            };
+            summary.Size = otherSize;
+            kept.Add(summary);
+        }
+
+        kept.Sort(cmp);
+        // Newly created nodes start with IsFilterMatch = true; reset them so a
+        // filter applied during scanning can be re-run by the caller.
+        foreach (var k in kept) k.IsFilterMatch = true;
+        node.Children = new ObservableCollection<FileSystemNode>(kept);
+
+        node.RefreshPercent();
+        foreach (var c in node.Children)
+            if (c.IsDirectory) FinalizeNode(c, cmp);
+    }
+
+    private static long EstimateUsedSpace(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            if (!string.IsNullOrEmpty(root))
+            {
+                var di = new DriveInfo(root);
+                if (di.IsReady) return di.TotalSize - di.TotalFreeSpace;
+            }
+        }
+        catch { }
+        return 0;
+    }
+
+    private bool CanScan() => !IsScanning;
+
+    [RelayCommand(CanExecute = nameof(CanCancel))]
+    private void Cancel()
+    {
+        _cts?.Cancel();
+        StatusText = "正在取消...";
+    }
+
+    private bool CanCancel() => IsScanning;
+
+    // Remove a node after the file/folder was deleted on disk; roll back the
+    // size and counts from all ancestors so totals and bars stay accurate.
+    public void RemoveNode(FileSystemNode node)
+    {
+        var parent = node.Parent;
+        if (parent is null) return;
+
+        // If the folder browser is inside the removed subtree, step out first.
+        for (var n = CurrentNode; n is not null; n = n.Parent)
+        {
+            if (ReferenceEquals(n, node))
+            {
+                CurrentNode = parent;
+                break;
+            }
+        }
+
+        var size = node.Size;
+        parent.Children.Remove(node);
+        _liveNodes.Remove(node);
+
+        // Size rolls back through every ancestor. DirectoryCount is recursive
+        // (accumulated during scan), so it rolls back through ancestors too.
+        // FileCount is direct-children-only, so it only changes on the parent.
+        for (var n = parent; n is not null; n = n.Parent)
+        {
+            n.Size -= size;
+            if (node.IsDirectory)
+                n.DirectoryCount -= node.DirectoryCount + 1;
+        }
+        if (!node.IsDirectory)
+        {
+            parent.FileCount -= 1;
+            TotalFiles = Math.Max(0, TotalFiles - 1);
+        }
+        if (_root is not null)
+        {
+            TotalSize = _root.Size;
+            TotalFolders = _root.DirectoryCount;
+        }
+
+        var root = parent;
+        while (root.Parent is not null) root = root.Parent;
+        root.RefreshPercent();
+        foreach (var c in EnumerateTree(root)) c.RefreshPercent();
+        OnPropertyChanged(nameof(IsCurrentEmpty));
+        OnPropertyChanged(nameof(CurrentCountText));
+        OnPropertyChanged(nameof(CurrentSizeText));
+    }
+
+    private static IEnumerable<FileSystemNode> EnumerateTree(FileSystemNode node)
+    {
+        foreach (var c in node.Children)
+        {
+            yield return c;
+            foreach (var d in EnumerateTree(c)) yield return d;
+        }
+    }
+}

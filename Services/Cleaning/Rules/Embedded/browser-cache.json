@@ -1,0 +1,37 @@
+{
+  "id": "browser.cache",
+  "name": "浏览器缓存",
+  "category": "browser",
+  "appName": "Edge / Chrome / Firefox",
+  "icon": "🌐",
+  "lastVerified": "2026-12-14",
+  "risk": "caution",
+  "requiresElevation": false,
+  "description": "Edge/Chrome/Firefox 的磁盘缓存（不含 Cookie、历史记录、密码）。",
+  "impact": {
+    "after": "删除后浏览器需重新下载图片/脚本，首次访问略慢；书签、密码、历史记录不受影响。",
+    "warnings": [
+      "如果浏览器正在运行，部分缓存文件会被锁定而无法删除，建议先关闭浏览器。",
+      "缓存会随使用自动重建，不会导致数据丢失。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Google/Chrome/User Data/{Default,Profile*}/{Cache,Code Cache,GPUCache}"
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Microsoft/Edge/User Data/{Default,Profile*}/{Cache,Code Cache,GPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Mozilla/Firefox/Profiles/*/cache2"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

@@ -1,0 +1,28 @@
+{
+  "id": "user.temp",
+  "name": "用户临时文件",
+  "category": "system",
+  "appName": "Windows",
+  "icon": "🗑️",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "requiresElevation": false,
+  "description": "当前用户的 TEMP 目录，应用运行时产生的临时文件。",
+  "impact": {
+    "after": "删除应用临时文件，通常可立即重建；不影响任何应用数据。",
+    "warnings": [
+      "个别正在运行的应用可能持有部分文件，会被跳过。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%TEMP%",
+      "match": ""
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

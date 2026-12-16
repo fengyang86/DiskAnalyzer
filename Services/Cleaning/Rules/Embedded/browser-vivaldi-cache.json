@@ -1,0 +1,24 @@
+{
+  "id": "browser.vivaldi.cache",
+  "name": "Vivaldi 浏览器缓存",
+  "category": "browser",
+  "appName": "Vivaldi",
+  "icon": "🌐",
+  "risk": "safe",
+  "description": "Vivaldi（Chromium）的磁盘缓存，不含 Cookie、历史记录、密码。",
+  "impact": {
+    "after": "删除后首次访问略慢；书签、密码、历史记录不受影响。",
+    "warnings": [
+      "建议先关闭 Vivaldi。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Vivaldi/User Data/{Default,Profile*}/{Cache,Code Cache,GPUCache}"
+    }
+  ],
+  "verification": "unverified"
+}

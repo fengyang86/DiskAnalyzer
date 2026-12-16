@@ -1,0 +1,28 @@
+{
+  "id": "media.spotify.cache",
+  "name": "Spotify 缓存",
+  "category": "media",
+  "appName": "Spotify",
+  "icon": "🎬",
+  "risk": "safe",
+  "description": "Spotify（Electron）的渲染缓存与日志，删除后自动重建。",
+  "impact": {
+    "after": "已缓存的歌曲需要重新加载；歌单、登录不受影响。",
+    "warnings": [
+      "如果 Spotify 正在运行，部分文件会被跳过。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "Spotify/{Cache,Code Cache,GPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Spotify/logs"
+    }
+  ],
+  "verification": "unverified"
+}

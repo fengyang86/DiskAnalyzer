@@ -1,0 +1,24 @@
+{
+  "id": "dev.gradle.cache",
+  "name": "Gradle 缓存",
+  "category": "dev",
+  "appName": "Gradle",
+  "icon": "🛠️",
+  "risk": "safe",
+  "description": "Gradle 构建缓存（.gradle/caches），删除后下次构建重新下载依赖。",
+  "impact": {
+    "after": "下次构建稍慢（需重新下载依赖）；项目代码不受影响。",
+    "warnings": [
+      "删除后首次构建会重新下载依赖，耗时较长。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%USERPROFILE%",
+      "match": ".gradle/caches"
+    }
+  ],
+  "verification": "unverified"
+}

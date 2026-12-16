@@ -1,0 +1,32 @@
+{
+  "id": "explorer.thumbnail.cache",
+  "name": "缩略图缓存",
+  "category": "system",
+  "appName": "资源管理器",
+  "icon": "🖼️",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "requiresElevation": false,
+  "description": "资源管理器缩略图与图标缓存，删除后自动重建。",
+  "impact": {
+    "after": "缩略图会重新生成，首次浏览文件夹时略慢。不影响任何数据。",
+    "warnings": [],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Microsoft/Windows/Explorer",
+      "filter": {
+        "namePrefixes": [
+          "thumbcache_",
+          "iconcache_"
+        ]
+      }
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

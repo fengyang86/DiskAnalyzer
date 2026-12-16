@@ -1,0 +1,32 @@
+{
+  "id": "chat.teams.cache",
+  "name": "Teams 缓存",
+  "category": "chat",
+  "appName": "Microsoft Teams",
+  "icon": "💬",
+  "risk": "safe",
+  "description": "Microsoft Teams 的渲染缓存与日志，删除后自动重建。",
+  "impact": {
+    "after": "首次启动略慢；会议、聊天记录不受影响。",
+    "warnings": [
+      "如果 Teams 正在运行，部分文件会被跳过。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "Microsoft/Teams/{Cache,Code Cache,GPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Microsoft/Teams/logs"
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Microsoft/Teams/{Cache,Code Cache,GPUCache}"
+    }
+  ],
+  "verification": "unverified"
+}

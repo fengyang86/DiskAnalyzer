@@ -1,0 +1,28 @@
+{
+  "id": "other.obs.logs",
+  "name": "OBS 旧日志",
+  "category": "other",
+  "appName": "OBS Studio",
+  "icon": "📦",
+  "risk": "dangerous",
+  "description": "OBS Studio 的日志文件（超过 7 天），可能包含排错信息。",
+  "impact": {
+    "after": "日志删除后不可找回；录制文件不受影响。",
+    "warnings": [
+      "请确认不需要这些日志后再清理。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "obs-studio/logs",
+      "filter": {
+        "minAgeDays": 7
+      }
+    }
+  ],
+  "allowPermanentFallback": false,
+  "verification": "unverified"
+}

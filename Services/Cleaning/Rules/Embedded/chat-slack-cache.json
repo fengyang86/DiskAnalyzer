@@ -1,0 +1,28 @@
+{
+  "id": "chat.slack.cache",
+  "name": "Slack 缓存",
+  "category": "chat",
+  "appName": "Slack",
+  "icon": "💬",
+  "risk": "safe",
+  "description": "Slack（Electron）的渲染缓存与日志，删除后自动重建。",
+  "impact": {
+    "after": "首次启动略慢；工作区登录状态不受影响。",
+    "warnings": [
+      "如果 Slack 正在运行，部分文件会被跳过。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "Slack/{Cache,Code Cache,GPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Slack/logs"
+    }
+  ],
+  "verification": "unverified"
+}

@@ -1,0 +1,40 @@
+{
+  "id": "system.crash.dumps",
+  "name": "崩溃转储文件",
+  "category": "system",
+  "appName": "Windows",
+  "icon": "💥",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "requiresElevation": false,
+  "description": "应用程序崩溃转储 (.dmp) 及 Windows 错误报告队列。",
+  "impact": {
+    "after": "删除崩溃转储与错误报告，不影响系统运行；如需分析崩溃将失去这些样本。",
+    "warnings": [],
+    "irreversible": false,
+    "affectsRunningApps": false
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "CrashDumps",
+      "filter": {
+        "extensions": [
+          ".dmp"
+        ]
+      }
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Microsoft/Windows/WER",
+      "filter": {
+        "extensions": [
+          ".dmp"
+        ]
+      }
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

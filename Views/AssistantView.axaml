@@ -1,0 +1,347 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DiskAnalyzer.ViewModels"
+             x:Class="DiskAnalyzer.Views.AssistantView"
+             x:DataType="vm:AssistantViewModel">
+
+    <UserControl.Styles>
+        <!-- 按钮内文字/图标配色（TextBlock 不继承 Button.Foreground；样式与其它页面保持一致） -->
+        <Style Selector="TextBlock.btnText">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.ghost TextBlock.btnText">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.ghost:pointerover TextBlock.btnText">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.ghost PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.ghost:pointerover PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.soft TextBlock.btnText">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.soft PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+
+        <!-- 页面标题徽标 -->
+        <Style Selector="Border.titleBadge">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="CornerRadius" Value="11" />
+            <Setter Property="Background" Value="{DynamicResource AccentSoftGradientBrush}" />
+            <Setter Property="BorderBrush" Value="#23445F" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 状态胶囊 -->
+        <Style Selector="Border.pill">
+            <Setter Property="Background" Value="{DynamicResource BgRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="11" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 消息气泡内文字 -->
+        <Style Selector="TextBlock.bubbleText">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="LineHeight" Value="21" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <!-- 设置项标签 -->
+        <Style Selector="TextBlock.fieldLabel">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="0.8" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Margin="22,18,22,14" RowDefinitions="Auto,Auto,*,Auto,Auto">
+
+        <!-- ============ 页头 ============ -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <StackPanel Grid.Column="0" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border Classes="titleBadge">
+                        <PathIcon Data="{StaticResource IcoBot}" Width="19" Height="19"
+                                  Foreground="{DynamicResource AccentTextBrush}" />
+                    </Border>
+                    <TextBlock Text="AI 诊断助手" Classes="h1" VerticalAlignment="Center" />
+                    <Border Background="{DynamicResource AccentSoftBrush}" BorderBrush="#1C3D55"
+                            BorderThickness="1" CornerRadius="9" Padding="8,3" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <PathIcon Data="{StaticResource IcoShieldCheck}" Width="11" Height="11"
+                                      Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="只读 · 不删除" FontSize="10.5"
+                                       Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <TextBlock Text="只读诊断 · 解释磁盘占用与可清理项；删除永远由你在清理页确认"
+                           Classes="sub" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ContextText}" Classes="muted" TextTrimming="CharacterEllipsis"
+                           MaxWidth="540" HorizontalAlignment="Left" ToolTip.Tip="{Binding ContextText}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                    <Button Classes="ghost" Command="{Binding QuickCheckCommand}"
+                            ToolTip.Tip="不联网、不调用模型：直接分析当前路径并扫描可清理项，生成本地体检摘要">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IcoBolt}" Width="14" Height="14"
+                                      Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="本地体检" Classes="btnText" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="ghost" Command="{Binding ToggleSettingsCommand}"
+                            ToolTip.Tip="配置 OpenAI 兼容端点（DeepSeek / OpenAI / Ollama 等）与 API Key">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IcoSliders}" Width="14" Height="14" VerticalAlignment="Center" />
+                            <TextBlock Text="设置" Classes="btnText" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="icon" Command="{Binding ClearChatCommand}"
+                            ToolTip.Tip="清空对话记录" VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IcoTrash}" Width="15" Height="15" />
+                    </Button>
+                </StackPanel>
+
+                <Border Classes="pill" HorizontalAlignment="Right"
+                        ToolTip.Tip="模型直连你在设置中填写的 Endpoint；Key 只保存在本机，不经过任何中转服务器">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}"
+                                 VerticalAlignment="Center" IsVisible="{Binding IsConfigured}" />
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource WarningBrush}"
+                                 VerticalAlignment="Center" IsVisible="{Binding IsNotConfigured}" />
+                        <TextBlock Text="{Binding StatusPillText}" FontSize="11.5"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- ============ 设置卡片（未配置时默认展开） ============ -->
+        <Border Grid.Row="1" Classes="card" Padding="16,12" Margin="0,12,0,0"
+                IsVisible="{Binding IsSettingsVisible}">
+            <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IcoSliders}" Width="13" Height="13"
+                                  Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="模型连接设置" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                        <TextBlock Text="OpenAI 兼容接口 · DeepSeek / OpenAI / Ollama 等"
+                                   Classes="muted" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="ghost" Command="{Binding ToggleSettingsCommand}"
+                            IsVisible="{Binding IsConfigured}" Padding="7,2" MinHeight="26"
+                            ToolTip.Tip="收起设置">
+                        <TextBlock Text="收起" Classes="btnText" FontSize="11.5" />
+                    </Button>
+                </Grid>
+
+                <Grid ColumnDefinitions="2*,170,2*,Auto" ColumnSpacing="10">
+                    <StackPanel Grid.Column="0" Spacing="4">
+                        <TextBlock Text="ENDPOINT（BASE URL）" Classes="fieldLabel" />
+                        <TextBox Text="{Binding Endpoint}" PlaceholderText="https://api.deepseek.com"
+                                 ToolTip.Tip="DeepSeek：https://api.deepseek.com；OpenAI：https://api.openai.com/v1；Ollama：http://localhost:11434/v1" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="MODEL" Classes="fieldLabel" />
+                        <TextBox Text="{Binding Model}" PlaceholderText="deepseek-chat" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Text="API KEY" Classes="fieldLabel" />
+                        <TextBox Text="{Binding ApiKey}" PasswordChar="●" PlaceholderText="sk-…（本地模型可留空）" />
+                    </StackPanel>
+                    <Button Grid.Column="3" Classes="primary" Command="{Binding SaveSettingsCommand}"
+                            VerticalAlignment="Bottom" MinHeight="38" Padding="16,7" CornerRadius="10">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IcoCheck}" Width="13" Height="13" VerticalAlignment="Center" />
+                            <TextBlock Text="保存" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{Binding SettingsStatus}" FontSize="11.5"
+                               Foreground="{DynamicResource AccentTextBrush}" TextWrapping="Wrap"
+                               IsVisible="{Binding HasSettingsStatus}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Key 仅保存在本机 %APPDATA%\DiskAnalyzer\ai-settings.json；建议使用专用低额度 Key 或本地模型（Ollama 等）。Endpoint 为 localhost / 127.0.0.1 时可留空 Key；对话内容会发往你填写的 Endpoint，不经过本应用的任何服务器。" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- ============ 对话区 ============ -->
+        <Border Grid.Row="2" Classes="card" Margin="0,12,0,0" ClipToBounds="True">
+            <Grid>
+                <!-- 消息列表 -->
+                <ScrollViewer x:Name="ChatScroll"
+                              IsVisible="{Binding !IsEmpty}"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Messages}" Margin="16,14,16,4">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ChatMessage">
+                                <Grid Margin="0,0,0,12">
+                                    <!-- 用户消息：右侧强调气泡 -->
+                                    <Border IsVisible="{Binding IsUser}" HorizontalAlignment="Right" MaxWidth="600"
+                                            Background="{DynamicResource AccentSoftBrush}" BorderBrush="#2B5A78"
+                                            BorderThickness="1" CornerRadius="14,14,4,14" Padding="14,10">
+                                        <TextBlock Text="{Binding Text}" Classes="bubbleText" />
+                                    </Border>
+
+                                    <!-- 助手消息：左侧头像 + 名称/徽标/时间 + 卡片气泡 -->
+                                    <Grid IsVisible="{Binding IsAssistant}" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="9"
+                                                Background="{DynamicResource AccentSoftGradientBrush}"
+                                                BorderBrush="#23445F" BorderThickness="1"
+                                                VerticalAlignment="Top" Margin="0,2,0,0">
+                                            <PathIcon Data="{StaticResource IcoBot}" Width="16" Height="16"
+                                                      Foreground="{DynamicResource AccentTextBrush}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="5" MaxWidth="640" HorizontalAlignment="Left">
+                                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                                <TextBlock Text="诊断助手" FontSize="11.5" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <Border IsVisible="{Binding HasBadge}"
+                                                        Background="{DynamicResource SuccessSoftBrush}"
+                                                        BorderBrush="#1F5A45" BorderThickness="1"
+                                                        CornerRadius="7" Padding="6,1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Badge}" FontSize="10"
+                                                               Foreground="{DynamicResource SuccessBrush}" />
+                                                </Border>
+                                                <TextBlock Text="{Binding TimeText}" FontSize="10"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                                    CornerRadius="4,14,14,14" Padding="14,10">
+                                                <TextBlock Text="{Binding Text}" Classes="bubbleText" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- 工具活动 chip（只读工具调用轨迹） -->
+                                    <Border IsVisible="{Binding IsToolActivity}" HorizontalAlignment="Left"
+                                            Margin="40,0,0,0" MaxWidth="620"
+                                            Background="{DynamicResource BgRaisedBrush}"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                                            CornerRadius="8" Padding="9,6" ToolTip.Tip="{Binding Text}">
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}"
+                                                     VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Text}" Classes="mono" FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextWrapping="Wrap" MaxWidth="560" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- 系统/状态提示：居中弱化 -->
+                                    <TextBlock IsVisible="{Binding IsSystem}" Text="{Binding Text}"
+                                               TextWrapping="Wrap" TextAlignment="Center" FontSize="11.5"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               HorizontalAlignment="Center" Margin="24,2,24,2" />
+
+                                    <!-- 错误提示：弱红卡片 -->
+                                    <Border IsVisible="{Binding IsError}" HorizontalAlignment="Left" MaxWidth="640"
+                                            Background="{DynamicResource DangerSoftBrush}" BorderBrush="#5A2A33"
+                                            BorderThickness="1" CornerRadius="12" Padding="12,9">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <PathIcon Data="{StaticResource IcoWarning}" Width="14" Height="14"
+                                                      Foreground="{DynamicResource DangerBrush}"
+                                                      VerticalAlignment="Top" Margin="0,2,0,0" />
+                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12.5"
+                                                       Foreground="#FFB0B0" LineHeight="19" MaxWidth="580" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- 空状态 hero -->
+                <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                            MaxWidth="560" Spacing="10" Margin="24,16">
+                    <Border Width="56" Height="56" CornerRadius="17" HorizontalAlignment="Center"
+                            Background="{DynamicResource AccentSoftGradientBrush}" BorderBrush="#23445F"
+                            BorderThickness="1">
+                        <PathIcon Data="{StaticResource IcoBot}" Width="27" Height="27"
+                                  Foreground="{DynamicResource AccentTextBrush}" />
+                    </Border>
+                    <TextBlock Text="问问磁盘的事" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center"
+                               Margin="0,4,0,0" />
+                    <TextBlock TextAlignment="Center" TextWrapping="Wrap" Classes="sub" LineHeight="20"
+                               Text="我会基于本机实测数据，解释磁盘空间占用、可清理项与清理规则，并给出下一步建议。只读诊断：没有删除权限，也不会执行任何命令；真正删除只会在「清理」页由你确认，并默认进入回收站。" />
+                    <ItemsControl ItemsSource="{Binding Suggestions}" HorizontalAlignment="Center" Margin="0,6,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel HorizontalAlignment="Center" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SuggestionChip">
+                                <Button Classes="soft" Command="{Binding Command}" CommandParameter="{Binding Text}"
+                                        Margin="4" Padding="11,6" MinHeight="32" CornerRadius="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <PathIcon Data="{StaticResource IcoSparkles}" Width="12" Height="12"
+                                                  VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Text}" Classes="btnText" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="未配置模型也可以直接点右上角「本地体检」——不联网、不调用模型，随时可用。"
+                               Classes="muted" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ============ 忙碌提示条 ============ -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Margin="2,8,0,0"
+                    IsVisible="{Binding IsBusy}">
+            <ProgressBar IsIndeterminate="True" Width="72" Height="4" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding BusyText}" Classes="sub" VerticalAlignment="Center" />
+            <Button Classes="ghost" Command="{Binding CancelCommand}" Padding="8,3" MinHeight="26"
+                    ToolTip.Tip="中止本次请求或本地体检">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Data="{StaticResource IcoStop}" Width="11" Height="11" VerticalAlignment="Center" />
+                    <TextBlock Text="取消" Classes="btnText" FontSize="12" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+
+        <!-- ============ 输入区 ============ -->
+        <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,12,0,0">
+            <Border Grid.Column="0" Background="{DynamicResource BgInputBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12"
+                    Padding="14,0" MinHeight="46">
+                <TextBox x:Name="InputBox" Classes="borderless" Text="{Binding InputText}"
+                         PlaceholderText="问点什么，例如：C 盘为什么越来越满？（Enter 发送）"
+                         AcceptsReturn="False" KeyDown="OnInputKeyDown"
+                         IsEnabled="{Binding !IsBusy}" VerticalContentAlignment="Center"
+                         VerticalAlignment="Center" />
+            </Border>
+            <Button Grid.Column="1" Classes="primary" Command="{Binding SendCommand}"
+                    Width="46" Height="46" MinHeight="46" Padding="0" CornerRadius="12"
+                    VerticalAlignment="Center" ToolTip.Tip="发送（Enter）">
+                <PathIcon Data="{StaticResource IcoSend}" Width="18" Height="18" />
+            </Button>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,103 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DiskAnalyzer.ViewModels"
+             xmlns:ctrl="using:DiskAnalyzer.Controls"
+             x:Class="DiskAnalyzer.Views.TreemapView"
+             x:DataType="vm:MainWindowViewModel"
+             Background="Transparent"
+             Padding="22,18,22,14">
+
+    <!--
+        空间方块图页面：页面标题 + 右侧提示 chip + 一张占满剩余高度的卡片。
+        卡片内部：底部图例条（颜色与 TreemapControl 调色板一致）+ 方块图控件（自带头部路径条）。
+        DataContext 由 MainWindow 继承（MainWindowViewModel），控件继续绑定 TreemapRoot / ScanTick。
+    -->
+    <DockPanel>
+
+        <!-- ===== Page header ===== -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,14">
+            <StackPanel Grid.Column="0" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                    <Border Width="30" Height="30" CornerRadius="9"
+                            Background="{DynamicResource AccentSoftBrush}"
+                            BorderBrush="#1C3D55" BorderThickness="1"
+                            VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IcoTreemap}" Width="15" Height="15"
+                                  Foreground="{DynamicResource AccentTextBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Classes="h1" Text="空间方块图" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Classes="sub" Text="按面积直观呈现空间占用 · 点击方块放大查看，点击顶部返回上级"/>
+            </StackPanel>
+
+            <!-- 右侧提示 chip：面积 = 占用大小 -->
+            <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="20" Padding="12,6"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    BorderBrush="#1C3D55" BorderThickness="1">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IcoAnalyze}" Width="13" Height="13"
+                              Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="面积越大，占用越多" FontSize="12"
+                               Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===== Treemap card ===== -->
+        <Border Classes="card" ClipToBounds="True" Padding="0">
+            <DockPanel>
+
+                <!-- Legend strip (bottom). Dot colours mirror the TreemapControl base palette (variant index 2). -->
+                <Border DockPanel.Dock="Bottom" Background="#0A111E"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0"
+                        Padding="14,8,14,8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
+                                <Border Width="9" Height="9" CornerRadius="5" Background="#336399" VerticalAlignment="Center"/>
+                                <TextBlock Text="目录" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
+                                <Border Width="9" Height="9" CornerRadius="5" Background="#7F49D0" VerticalAlignment="Center"/>
+                                <TextBlock Text="图像" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
+                                <Border Width="9" Height="9" CornerRadius="5" Background="#CE3C71" VerticalAlignment="Center"/>
+                                <TextBlock Text="视频" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
+                                <Border Width="9" Height="9" CornerRadius="5" Background="#CF8F30" VerticalAlignment="Center"/>
+                                <TextBlock Text="音频" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
+                                <Border Width="9" Height="9" CornerRadius="5" Background="#709442" VerticalAlignment="Center"/>
+                                <TextBlock Text="压缩包" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
+                                <Border Width="9" Height="9" CornerRadius="5" Background="#40B586" VerticalAlignment="Center"/>
+                                <TextBlock Text="代码" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
+                                <Border Width="9" Height="9" CornerRadius="5" Background="#79B4E1" VerticalAlignment="Center"/>
+                                <TextBlock Text="文档" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,14,2">
+                                <Border Width="9" Height="9" CornerRadius="5" Background="#5C6370" VerticalAlignment="Center"/>
+                                <TextBlock Text="其他" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </WrapPanel>
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center"
+                                   Text="悬停查看完整路径 · 点击方块下钻"
+                                   FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                    </Grid>
+                </Border>
+
+                <!-- The treemap fills the remaining height of the card. -->
+                <ctrl:TreemapControl x:Name="Map"
+                                     Root="{Binding TreemapRoot}"
+                                     Tick="{Binding ScanTick}"/>
+            </DockPanel>
+        </Border>
+    </DockPanel>
+</UserControl>

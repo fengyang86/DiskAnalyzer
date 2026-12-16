@@ -1,0 +1,25 @@
+{
+  "id": "dev.pnpm.cache",
+  "name": "pnpm 缓存",
+  "category": "dev",
+  "appName": "pnpm",
+  "icon": "🛠️",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "description": "pnpm 包管理器缓存，删除后下次安装时重新下载。",
+  "impact": {
+    "after": "下次 pnpm install 稍慢；已安装的依赖不受影响。",
+    "warnings": [],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "pnpm-cache"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

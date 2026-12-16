@@ -1,0 +1,24 @@
+{
+  "id": "other.steam.cache",
+  "name": "Steam 界面缓存",
+  "category": "other",
+  "appName": "Steam",
+  "icon": "📦",
+  "risk": "caution",
+  "description": "Steam 客户端的界面缓存（appcache），删除后自动重建。",
+  "impact": {
+    "after": "商店页面首次加载稍慢；游戏库、下载任务不受影响。",
+    "warnings": [
+      "如果 Steam 正在运行，部分文件会被跳过。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%PROGRAMFILES(X86)%",
+      "match": "Steam/appcache"
+    }
+  ],
+  "verification": "unverified"
+}

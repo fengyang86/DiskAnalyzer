@@ -1,0 +1,24 @@
+{
+  "id": "browser.opera.cache",
+  "name": "Opera 浏览器缓存",
+  "category": "browser",
+  "appName": "Opera",
+  "icon": "🌐",
+  "risk": "safe",
+  "description": "Opera（Chromium）的磁盘缓存，不含 Cookie、历史记录、密码。",
+  "impact": {
+    "after": "删除后首次访问略慢；书签、密码、历史记录不受影响。",
+    "warnings": [
+      "建议先关闭 Opera。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "Opera Software/Opera Stable/{Cache,Code Cache,GPUCache}"
+    }
+  ],
+  "verification": "unverified"
+}

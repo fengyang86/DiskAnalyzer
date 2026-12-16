@@ -1,0 +1,31 @@
+{
+  "id": "chat.wechat.plugin",
+  "name": "微信插件缓存",
+  "category": "chat",
+  "appName": "微信",
+  "icon": "💬",
+  "lastVerified": "2026-12-14",
+  "risk": "caution",
+  "description": "微信小程序/插件缓存（XPlugin），删除后自动重建；不含聊天记录。",
+  "impact": {
+    "after": "部分小程序首次打开稍慢；聊天记录、图片视频不受影响。",
+    "warnings": [
+      "请确认微信未在运行；仅清理插件缓存，不涉及聊天数据。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WeChat/XPlugin"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/Weixin/XPlugin"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

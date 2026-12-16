@@ -1,0 +1,35 @@
+{
+  "id": "dev.androidstudio.cache",
+  "name": "Android Studio 缓存",
+  "category": "dev",
+  "appName": "Android Studio",
+  "icon": "🛠️",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "description": "Android Studio 的本地缓存、日志与临时文件。",
+  "impact": {
+    "after": "首次启动重建索引稍慢；项目代码与设置不受影响。",
+    "warnings": [
+      "请先关闭 Android Studio。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Google/AndroidStudio*/caches"
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Google/AndroidStudio*/log"
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Google/AndroidStudio*/tmp"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

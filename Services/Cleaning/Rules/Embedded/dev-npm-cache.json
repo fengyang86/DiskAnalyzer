@@ -1,0 +1,25 @@
+{
+  "id": "dev.npm.cache",
+  "name": "npm 缓存",
+  "category": "dev",
+  "appName": "npm",
+  "icon": "🛠️",
+  "lastVerified": "2026-12-14",
+  "risk": "safe",
+  "description": "npm 包管理器缓存，删除后下次安装包时重新下载。",
+  "impact": {
+    "after": "下次 npm install 稍慢；已安装的依赖不受影响。",
+    "warnings": [],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "npm-cache"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

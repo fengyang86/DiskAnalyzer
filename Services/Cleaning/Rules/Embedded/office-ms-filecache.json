@@ -1,0 +1,24 @@
+{
+  "id": "office.microsoft.cache",
+  "name": "Office 文件缓存",
+  "category": "office",
+  "appName": "Microsoft Office",
+  "icon": "📊",
+  "risk": "caution",
+  "description": "Office 应用的本地文件缓存（OfficeFileCache），删除后自动重建。",
+  "impact": {
+    "after": "最近打开的文档缓存会重建；文档本身不受影响。",
+    "warnings": [
+      "若正在编辑文档，请先保存并关闭。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Microsoft/Office/16.0/OfficeFileCache"
+    }
+  ],
+  "verification": "unverified"
+}
