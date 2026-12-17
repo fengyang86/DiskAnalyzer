@@ -1,11 +1,13 @@
 # DiskAnalyzer
 
+[简体中文](README.md) | [English](README.en.md)
+
 Windows 磁盘空间分析与安全清理工具。Avalonia 12 / .NET 10 桌面应用，提供 NTFS `$MFT` 快速扫描与并行目录枚举双引擎、空间方块图、规则化垃圾清理、CLI / MCP 接口与只读 AI 诊断助手。
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4)
 ![Avalonia](https://img.shields.io/badge/Avalonia-12-8B5CF6)
-![Tests](https://img.shields.io/badge/tests-247%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-251%20passing-2EA043)
 ![License](https://img.shields.io/badge/license-MIT-3DA639)
 
 **文档**：[架构](docs/architecture.md) · [CLI](docs/cli.md) · [MCP](docs/mcp-integration.md) · [性能与口径](docs/performance.md) · [本地化](docs/localization.md) · [用户规则](docs/user-rules.md) · [审查记录](docs/audit-2026-12.md) · [路线图](docs/roadmap.md)
@@ -13,7 +15,7 @@ Windows 磁盘空间分析与安全清理工具。Avalonia 12 / .NET 10 桌面�
 ## 项目状态
 
 - 版本 `1.0.0`，仅 Windows 10/11 x64 桌面；**MIT License**。
-- Release / Debug 构建 0 警告 0 错误；`247` 个 xUnit 测试通过。
+- Release / Debug 构建 0 警告 0 错误；`251` 个 xUnit 测试通过。
 - 尚未提供已签名的安装包或 GitHub Release 二进制，当前从源码构建运行（见“构建与运行”）。
 - Android / HarmonyOS 版本已评估后**不排期**，理由与存档见 [docs/roadmap.md](docs/roadmap.md)。
 - 已知安全边界：MCP `clean_garbage` 的 `confirm` 由调用方模型控制，不是终端用户确认；AI 设置中的 API Key 为明文保存。详见“已知限制”。
@@ -24,7 +26,7 @@ Windows 磁盘空间分析与安全清理工具。Avalonia 12 / .NET 10 桌面�
 |---|---|
 | 空间分析 | 双引擎：管理员 + 本地 NTFS 盘根走 `$MFT`；其余走并行目录枚举。任意子目录可强制 MFT（读取整卷 MFT 后提取子树）。列表支持列头排序、名称筛选、面包屑下钻、右键移入回收站。 |
 | 空间方块图 | 自绘 Squarified Treemap；按文件类型着色；点击下钻、悬停查看完整路径/大小/占比；扫描期间实时刷新。 |
-| 垃圾清理 | 31 条内置规则 + 2 个系统清理器（回收站、卸载残留）。两阶段确认；Dangerous 级二次确认；删除优先回收站，无法回收时由 Windows 弹窗确认；失败项跳过并写入报告，可重试；清理后自动重扫并联动重新分析。 |
+| 垃圾清理 | 42 条内置规则 + 2 个系统清理器（回收站、卸载残留）。规则库含 11 条 2026-12-17 实测的国内常用应用规则（微信、QQ、企业微信、WPS Office、腾讯会议、语雀、百度网盘、百度翻译、夸克、喜马拉雅、WeGame），加上原有钉钉、网易云音乐、微信插件缓存规则共覆盖 13 款国内应用。两阶段确认；Dangerous 级二次确认；删除优先回收站，无法回收时由 Windows 弹窗确认；失败项跳过并写入报告，可重试；清理后自动重扫并联动重新分析。 |
 | 文件锁检测 | 确认页后台线程对最多 200 个代表性文件做 `DELETE` 访问探测，能识别“可读但不可删”的写锁/共享锁；返回 `Locked` / `AccessDenied` / `NotFound` / `Free`，只作提示，不阻断确认。 |
 | AI 诊断助手 | OpenAI 兼容接口（DeepSeek / OpenAI / Ollama 等，端点与 Key 自填）。仅注册三个只读工具：`analyze_disk`、`list_clean_rules`、`scan_garbage`；不暴露清理或命令执行能力。 |
 | CLI / MCP | `--scan`、`--scan-garbage`、`--list-rules`、`--clean`、`--mcp`；支持 `--json`、退出码约定与 `DISKANALYZER_LANG=en`。MCP 以 stdio 提供 4 个工具。 |
@@ -88,6 +90,7 @@ Windows 磁盘空间分析与安全清理工具。Avalonia 12 / .NET 10 桌面�
 - **清理**：`FileDeleter` 统一走 `SHFileOperationW` + `FOF_ALLOWUNDO`；不可回收时依赖 `FOF_WANTNUKEWARNING` 由系统确认；失败项进入报告并可重试。
 - **文件锁探测**：`FileLockDetector` 以 `DELETE` 访问权 + `FILE_SHARE_READ|WRITE|DELETE` 打开文件；Win32 32/33 → `Locked`，5 → `AccessDenied`，2/3 → `NotFound`；跨清理器分层抽样（每个清理器先取最大项，再按配额分配并均匀间隔，上限 200）。
 - **清理安全链路**：扫描（只读）→ 勾选 → 确认页（风险汇总、Top-5 预览、占用检测、Dangerous 二次确认）→ 执行 → 报告（失败分组/重试/提权重启）→ 自动重扫。
+- **内置规则库**：42 条规则 + 2 个系统清理器，分 8 个分类（系统、浏览器、开发工具、即时通讯、影音媒体、办公软件、游戏、其他）；其中 26 条为 `officialVerified`（本机实测路径且带验证日期/环境），16 条未实测规则明确标注 `unverified`。国内规则只匹配缓存、日志（`minAgeDays=7`）、崩溃记录与临时目录，不触及聊天记录/接收文件、`Local Storage`/`IndexedDB`/`Network`、WPS 文档备份（`office6/backup`、`kccsdkbak`）、云文档/网盘同步文件或 WeGame 的 IndexedDB/Local Storage。
 
 ### 4. AI 只读助手（`Services/Ai/`）
 
@@ -254,14 +257,14 @@ $env:DISKANALYZER_LANG = 'en'; DiskAnalyzer.exe --help
 
 ```powershell
 dotnet test tests\DiskAnalyzer.Tests\DiskAnalyzer.Tests.csproj -c Release
-# 247 passed / 0 failed
+# 251 passed / 0 failed
 ```
 
 测试范围（xUnit）：
 
 - **MFT**：合成记录解析（fixup、runlist、resident/non-resident `$DATA`、命名空间优先级、reparse/unused/extension、损坏属性长度、`$ATTRIBUTE_LIST`、树构建、子树提取、Top-200 上限与汇总节点、显示排序、空根回退）。
 - **扫描器**：并行枚举总量/计数、Top-200、取消、MFT 路径门槛/策略、`TryResolveLocalPath`、引擎选择。
-- **清理**：规则过滤、空目录语义、并行分区等价性、文件锁探测（写锁/缺失/异步/抽样）、回收站/永久删除边界、取消/失败隔离/重试统计、报告分组、Dangerous 确认。
+- **清理**：规则过滤、空目录语义、并行分区等价性、文件锁探测（写锁/缺失/异步/抽样）、回收站/永久删除边界、取消/失败隔离/重试统计、报告分组、Dangerous 确认；国内常用应用规则元数据/可信度、禁止敏感目录、匹配模式正反用例、WeGame 合成目录扫描（只收 Cache，不收 IndexedDB）。
 - **AI**：只读工具注册表、提示词注入防护（路径清洗）、工具轮次上限、错误/超时/取消、英文系统提示词、设置读写、VM 发送/取消/本地体检。
 - **本地化**：英译回退、语言别名、片段加载、上下文 key、偏好读写与损坏容错。
 - **Shell 交互**：导航、筛选、排序、删除回退、引擎徽章、可见集合同步。
@@ -308,12 +311,13 @@ DiskAnalyzer/
 7. **真实高 DPI 硬件切换未物理复验**：当前以 `1904×1000、1600×900、1366×700、1280×680、1093×600、960×580、900×800、1500×640` 8 组客户区尺寸 × 4 页面 × 中/英文实拍验证，并用 `ClampToWorkingArea` 适配工作区。`1366×768@150%` 的等效可用区约 `911×512` DIP，低于最小窗口高度 580，属于不推荐组合。
 8. **仅 Windows 桌面**：Android / HarmonyOS 已评估，暂不排期（需求弱；移动端沙箱/商店限制下无法提供整盘 MFT、任意目录与回收站清理等核心价值）。评估存档与复评触发条件见 [docs/roadmap.md](docs/roadmap.md)。
 9. **仓库不包含真实磁盘扫描截图**：为避免泄露个人路径/目录名，公开截图仅覆盖空态、规则库、助手与方块图空态。
+10. **国内常用应用规则范围**：目前 13 款实测应用已内置（微信含新版 Weixin、QQ/QQNT、企业微信、钉钉、WPS Office、腾讯会议、语雀、百度网盘、百度翻译、夸克、喜马拉雅、WeGame、网易云音乐）。QQ 音乐、酷狗、酷我、抖音、哔哩哔哩、爱奇艺、优酷、迅雷、360/QQ/搜狗浏览器、飞书、剪映等因本机未安装或未找到可实测缓存路径，**未凭猜测加入**；欢迎在对应环境实测后通过规则贡献补齐。
 
 ## 路线图（桌面优先）
 
 - **P0**：发布工程化（MSIX/Inno/便携版、代码签名、更新日志、发布渠道）；MCP `clean_garbage` 安全收口。
 - **P1**：重复文件查找（大小 + 哈希抽样确认）；目录/磁盘快照对比（两次扫描差异）；USN 增量刷新（首次全量后二次扫描秒出）；惰性文件节点以降低 MFT 建树内存；真实高 DPI/多显示器复验；语言扩容与漏翻补齐。
-- **P2**：规则生态（远程签名规则集分发与回滚、更多实测规则、规则编辑器）；`user.old.logs` 根路径收窄或提供快速/深度两档；性能与稳定性回归。
+- **P2**：规则生态（远程签名规则集分发与回滚、更多实测规则、规则编辑器）；继续扩充国内常用应用实测规则（QQ 音乐、酷狗、抖音、哔哩哔哩、爱奇艺、优酷、迅雷、国产浏览器、飞书、剪映等）；`user.old.logs` 根路径收窄或提供快速/深度两档；性能与稳定性回归。
 
 详见 [docs/roadmap.md](docs/roadmap.md)。
 
@@ -329,9 +333,9 @@ DiskAnalyzer/
 | [docs/localization.md](docs/localization.md) | 本地化框架、语言切换、新增语言步骤、翻译规范 |
 | [docs/ui-redesign.md](docs/ui-redesign.md) | 界面/交互规范与设计记录 |
 | [docs/ai-strategy.md](docs/ai-strategy.md) | AI 只读边界、工具与提示词策略、隐私 |
-| [docs/audit-2026-12.md](docs/audit-2026-12.md) | 三轮审查记录、遗留项修复与验证矩阵 |
+| [docs/audit-2026-12.md](docs/audit-2026-12.md) | 三轮审查记录、遗留项修复、验证矩阵、国内规则扩充记录（§7） |
 | [docs/roadmap.md](docs/roadmap.md) | 桌面优先路线图 + 移动端评估存档（不排期） |
-| [docs/implementation-plan.md](docs/implementation-plan.md) | 分阶段实施记录（阶段 1–13） |
+| [docs/implementation-plan.md](docs/implementation-plan.md) | 分阶段实施记录（阶段 1–14） |
 
 ## 参与
 
@@ -342,15 +346,3 @@ DiskAnalyzer/
 ## License
 
 [MIT](LICENSE) © 2026 fengyang86
-
----
-
-## English Abstract
-
-DiskAnalyzer is a Windows 10/11 desktop disk-space analyzer and safe cleaner built with .NET 10 and Avalonia 12 (MIT licensed). It combines an NTFS `$MFT` reader (elevated, local NTFS volumes; ≈10s for a 2.9 GB MFT on the reference machine) with a parallel directory-enumeration fallback (≈15s CLI / 12.5s GUI for C:\, previously 222s). Subdirectories can force MFT subtree extraction; any failure falls back to enumeration with an explicit reason.
-
-Cleaning uses 31 built-in rules plus two system cleaners (Recycle Bin, uninstall leftovers) behind a scan → select → confirm → execute → report → rescan workflow. Deletions go to the Recycle Bin first; items that cannot be recycled are confirmed by Windows itself (`FOF_WANTNUKEWARNING`); remaining failures are skipped and reported. A background `DELETE`-access probe detects locked/undeletable files during confirmation without blocking it.
-
-The UI provides a table browser, a custom squarified treemap, a rule-based cleanup workspace, full CLI and MCP stdio interfaces, a read-only AI assistant (three read-only tools only; bring your own OpenAI-compatible endpoint), Simplified Chinese/English localization, keyboard/accessibility support, and responsive layouts verified across eight client sizes. Tests: 247 xUnit tests passing; Release/Debug builds have 0 warnings and 0 errors.
-
-Limitations: Windows-only; MFT requires administrator privileges and local NTFS; no signed installer yet; AI API keys are stored in plain text in `%APPDATA%\DiskAnalyzer\ai-settings.json`; the MCP `clean_garbage` tool's `confirm` flag is controlled by the calling model (use only with trusted local clients); Android/HarmonyOS are evaluated but not scheduled. See [`docs/roadmap.md`](docs/roadmap.md) and [`docs/audit-2026-12.md`](docs/audit-2026-12.md) for details. Screenshots in this repository are sanitized (empty states, rule library, assistant, empty treemap); real-disk scans are intentionally excluded.

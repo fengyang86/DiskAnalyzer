@@ -458,3 +458,20 @@
 | 13.9 | 已知边界：真实 125%/150%/200% 硬件缩放切换与多显示器 DPI 迁移未物理切换（以等效 DIP 尺寸 + Avalonia DIP 布局验证）；1366×768@150% 的 911×512 DIP 低于最小高度；MCP `[Description]` 属性与诊断日志保持中文；语言切换需重启（不做热替换） | 📋 说明 |
 
 > **后续调整（2026-12 复核）**：用户反馈移动端（Android/HarmonyOS）实际清理需求弱，且沙箱/商店限制下做不出桌面版的核心价值；决定**移动端暂不立项、不排期**，精力回到 Windows 桌面（发布工程化、MCP 安全项、重复文件查找、快照对比、USN 增量刷新、规则生态等）。相关评估已存档到 `docs/roadmap.md` 附录并列出复评触发条件。
+
+---
+
+## 阶段 14：国内常用应用清理规则扩充 + README 中英文分离（2026-12-17）
+
+> 背景：用户指出规则库缺少国内常用应用的数据规则；同时要求 README 中英文分开维护，不再混排。
+> 记录：[audit-2026-12.md](audit-2026-12.md) §7。
+
+| 编号 | 任务 | 状态 |
+|---|---|---|
+| 14.1 | 盘点现有 31 条规则：国内应用仅钉钉、网易云音乐、微信插件缓存（XPlugin） | ✅ |
+| 14.2 | 在本机实测路径后新增 11 条规则：`chat.wechat.cache`、`chat.qq.cache`、`chat.wecom.cache`、`office.wps.cache`、`office.tencentmeeting.logs`、`office.yuque.cache`、`other.baidunetdisk.cache`、`other.baidutranslate.cache`、`browser.quark.cache`、`media.ximalaya.cache`、`game.wegame.cache`（全部 `officialVerified`，验证日期 2026-12-17，环境 Windows 11） | ✅ |
+| 14.3 | 安全边界：只收缓存/日志/崩溃/临时目录；日志 `minAgeDays=7`；WeGame 收窄为 Chromium Cache/Code Cache/GPUCache/DawnCache（排除 IndexedDB/Local Storage/Network）；不凭猜测添加未安装应用规则 | ✅ |
+| 14.4 | 测试：新增 `DomesticRulesTests` 4 项，更新规则/分类计数；全套 251 通过；Release 0 警告 0 错误 | ✅ |
+| 14.5 | 本地化：`en.rules.json` 新增 62 条英文词条（202 条），覆盖新规则名称/描述/影响/警告/AppName | ✅ |
+| 14.6 | 文档：更新 ai-strategy/localization/performance/roadmap/ui-redesign/audit §7/本计划；README 拆分为中文 `README.md` + 英文 `README.en.md`（顶部互链） | ✅ |
+| 14.7 | 待办：QQ 音乐、酷狗、酷我、抖音、哔哩哔哩、爱奇艺、优酷、迅雷、360/QQ/搜狗浏览器、飞书、剪映等需在安装环境实测缓存路径后再入库（可收社区实测规则） | 📋 后续 |

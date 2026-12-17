@@ -1,0 +1,71 @@
+{
+  "id": "chat.wechat.cache",
+  "name": "微信缓存与日志",
+  "category": "chat",
+  "appName": "微信",
+  "icon": "💬",
+  "lastVerified": "2026-12-17",
+  "risk": "caution",
+  "requiresElevation": false,
+  "description": "微信（含新版 Weixin）的浏览器/小程序缓存、日志（超过 7 天）与崩溃记录；不含聊天记录、图片、视频和文件。",
+  "impact": {
+    "after": "缓存自动重建，日志与崩溃记录删除后不可找回；聊天记录、图片、视频与文件不受影响。",
+    "warnings": [
+      "建议先完全退出微信；运行中的日志与缓存文件会被跳过。",
+      "仅清理缓存、日志与崩溃记录，不包含聊天数据；XPlugin 插件缓存由单独规则处理。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WeChat/log",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WeChat/radium/cache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WeChat/radium/WmpfCache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WeChat/crash"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WeChat/radium/web/crash"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/xwechat/log",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/xwechat/radium/cache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/xwechat/crashinfo"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/xwechat/radium/crashpad"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/xwechat/radium/web/profiles/*/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

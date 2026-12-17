@@ -140,7 +140,7 @@ MFT 读取器始终读完整个卷的 MFT，但 `MftTreeBuilder.TryBuild(..., re
 | 提权目录对照 | `DISKANALYZER_DISABLE_MFT=1` 提权 `--scan C:\` | 28.8–41.2s，442.43 GiB / 1,514,782 文件 / 350,324 目录（硬链接重复计、ACL 目录缺失） |
 | 非管理员 GUI | 真实窗口点击路径 → 开始分析（真实 C 盘扫描截图因含个人环境数据未随仓库发布） | 实时统计卡/进度/引擎徽章 `目录枚举` 正常；C:\ **12.5s** 完成 425.49 GB / 1,408,973 文件 / 326,968 目录 |
 | 清理全量 | `dotnet DiskAnalyzer.dll --scan-garbage --json` | 2.2–2.3s（空闲）/ 4.8s（高负载）；结果与旧版一致 |
-| 清理预览/规则 | `--list-rules`、`--clean <id> --json`（不带 --confirm） | 31 条规则；exit 3 且不删除 |
+| 清理预览/规则 | `--list-rules`、`--clean <id> --json`（不带 --confirm） | 42 条规则；exit 3 且不删除 |
 
 > 未完成项（如实记录）：**管理员 GUI** 的端到端截图验证被全屏游戏窗口遮挡（提权 GUI 已能启动，但屏幕捕获到的是前台游戏；非侵入原则下未继续注入输入）。该路径由「提权 CLI 使用同一 `MftDiskScanner`/`MftTreeBuilder` 实盘验证」+「`ApplyMftResult` VM 单测」+「非管理员 GUI 同构路径实测」覆盖。建议在无人占用桌面时手动点一次「以管理员重启 → C:」复核。
 

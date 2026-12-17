@@ -1,0 +1,75 @@
+{
+  "id": "office.wps.cache",
+  "name": "WPS Office 缓存与日志",
+  "category": "office",
+  "appName": "WPS Office",
+  "icon": "📊",
+  "lastVerified": "2026-12-17",
+  "risk": "caution",
+  "requiresElevation": false,
+  "description": "WPS Office 的缓存、临时文件、日志（超过 7 天）与组件缓存；不含文档备份与云文档本地副本。",
+  "impact": {
+    "after": "缓存与临时文件自动重建；日志与转储删除后不可找回；文档、备份与云文档不受影响。",
+    "warnings": [
+      "建议先保存文档并退出 WPS；正在编辑的文档缓存可能被跳过。",
+      "仅清理缓存/临时文件/日志，不包含 office6/backup、kccsdkbak 与 WPS 云文档本地副本。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/office6/cache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/office6/photo/cache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/office6/clscache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/office6/mediacache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/office6/edrawmax/templateCache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/office6/pdf/temp"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/PDF/temp"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/office6/log",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/office6/OfficeSpace/log",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "kingsoft/office6/OfficeSpace/dump"
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "kingsoft/WPS Cloud Files/resource/iconcache"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

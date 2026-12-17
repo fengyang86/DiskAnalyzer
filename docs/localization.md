@@ -23,7 +23,7 @@ CLI / MCP 同样在 `Program.Main` 最前面调用 `Loc.Initialize()`，因此 `
 | `Loc` | `Localization/Loc.cs` | 静态入口：`Loc.T(source[, context])`、`Loc.F(template, args...)`、`Loc.Translate(source, lang)`（纯函数，测试用）、`Loc.LoadCatalog(lang)`、语言列表 `Languages`、`NormalizeLanguage`、`Initialize` |
 | `TrExtension` | `Localization/TrExtension.cs` | XAML 标记扩展：`{loc:Tr '中文源文'}`、`{loc:Tr '文件夹', Context='plural'}` |
 | `AppPreferences` | `Localization/Loc.cs` | `%APPDATA%\DiskAnalyzer\settings.json` 读写（原子写入、损坏/无权限时回退默认值不崩溃） |
-| 翻译片段 | `Localization/en.<area>.json` | 内嵌资源（csproj `<EmbeddedResource Include="Localization\*.json" />`），启动时合并；当前分区：`en.shell`（主窗口/分析页/方块图）、`en.clean`（清理流程与视图）、`en.assistant`（AI 助手与 AI 服务）、`en.rules`（31 条规则内容 + 分类名 + 可信度徽标）、`en.core`（核心模型/CLI/MCP/DiskOperations/MFT 原因） |
+| 翻译片段 | `Localization/en.<area>.json` | 内嵌资源（csproj `<EmbeddedResource Include="Localization\*.json" />`），启动时合并；当前分区：`en.shell`（主窗口/分析页/方块图）、`en.clean`（清理流程与视图）、`en.assistant`（AI 助手与 AI 服务）、`en.rules`（规则库内容：42 条规则 + 分类名 + 可信度徽标）、`en.core`（核心模型/CLI/MCP/DiskOperations/MFT 原因） |
 
 ### 设计取舍
 - **源文即 key**：中文原文直接作为词典 key（`{"空间分析":"Space Analysis"}`）。优点：改界面时不用另外维护 key 表，漏翻时回退到中文源文而不是空白或 `missing.key`；翻译文件可读性高。
@@ -42,7 +42,7 @@ CLI / MCP 同样在 `Program.Main` 最前面调用 `Loc.Initialize()`，因此 `
 
 ## 4. 当前翻译覆盖范围（2026-12）
 
-- **已覆盖**：主窗口/侧栏/语言切换/状态栏；空间分析页（标头、引擎选择、路径胶囊、空状态、统计卡、筛选条、表头、行菜单、删除确认、toast/状态/进度/MFT 进度）；方块图页（标题/图例/空态/HUD/无子项/占根比例）；清理页（标题、横幅、进度、统计卡、分类导航、搜索/筛选/快捷勾选、规则卡片标签：风险/可信度/来源/需提权、空筛选态、底部状态）；确认页（风险分组、影响、锁定检测提示、Dangerous 确认、按钮）；报告页（统计、失败分组、重试状态、按钮）；AI 助手页（标题/只读徽标/快捷操作/设置表单/明文 Key 提示/对话空态/建议 chip/工具活动/错误/输入框/忙碌条/按钮 + 建议/状态/错误/体检报告/系统提示英文分支 + 工具结果/工具说明）；31 条内置规则名称/描述/影响/警告/AppName/验证信息/分类名；文件类型列（Folder/File/No access/Folded 等）；MFT 回退原因、DiskOperations 错误与规则摘要、CLI 帮助/错误/正常输出、MCP 返回文本；语言设置与重启提示。
+- **已覆盖**：主窗口/侧栏/语言切换/状态栏；空间分析页（标头、引擎选择、路径胶囊、空状态、统计卡、筛选条、表头、行菜单、删除确认、toast/状态/进度/MFT 进度）；方块图页（标题/图例/空态/HUD/无子项/占根比例）；清理页（标题、横幅、进度、统计卡、分类导航、搜索/筛选/快捷勾选、规则卡片标签：风险/可信度/来源/需提权、空筛选态、底部状态）；确认页（风险分组、影响、锁定检测提示、Dangerous 确认、按钮）；报告页（统计、失败分组、重试状态、按钮）；AI 助手页（标题/只读徽标/快捷操作/设置表单/明文 Key 提示/对话空态/建议 chip/工具活动/错误/输入框/忙碌条/按钮 + 建议/状态/错误/体检报告/系统提示英文分支 + 工具结果/工具说明）；42 条内置规则名称/描述/影响/警告/AppName/验证信息/分类名（含 2026-12-17 新增的 11 条国内常用应用规则）；文件类型列（Folder/File/No access/Folded 等）；MFT 回退原因、DiskOperations 错误与规则摘要、CLI 帮助/错误/正常输出、MCP 返回文本；语言设置与重启提示。
 - **保持中文/无需翻译**：代码注释与文档（`docs/*.md` 以中文为主）、诊断日志（`[mft]` debug 前缀、`DISKANALYZER_MFT_DEBUG/PROBE` 输出）、产品专名与协议字段（DiskAnalyzer、MFT、NTFS、Windows、OpenAI、DeepSeek、Ollama、JSON 字段名、工具名 `analyze_disk` 等、CLI 参数、环境变量名）、用户本机名称（盘符卷标、用户名、规则 `verifiedEnvironment` 等系统数据）。
 - **可能遗漏/后续补**：极少数仅异常路径才出现的字符串、MCP 工具 `[Description]` 属性（若保持中文，模型通常可理解；不影响界面）、AI 工具描述/工具输出中个别仍为中文的片段（若存在）。发现漏翻时：在对应 `en.<area>.json` 补 key 即可（如整段中文出现在英文界面，按源文 grep 找到调用处，改为 `Loc.T/Loc.F` 并补 key）。
 

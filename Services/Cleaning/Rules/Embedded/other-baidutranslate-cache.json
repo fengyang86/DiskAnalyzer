@@ -1,0 +1,33 @@
+{
+  "id": "other.baidutranslate.cache",
+  "name": "百度翻译缓存",
+  "category": "other",
+  "appName": "百度翻译",
+  "icon": "📦",
+  "lastVerified": "2026-12-17",
+  "risk": "safe",
+  "requiresElevation": false,
+  "description": "百度翻译桌面客户端的 Chromium 缓存与崩溃记录，删除后自动重建；不含翻译历史与个人配置。",
+  "impact": {
+    "after": "首次加载略慢；翻译历史、登录状态与偏好设置不受影响。",
+    "warnings": [
+      "建议先退出百度翻译；运行中的缓存文件会被跳过。",
+      "仅清理缓存与崩溃记录，不包含用户配置与翻译历史。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "BdTranslateClient/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "BdTranslateClient/Crashpad"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

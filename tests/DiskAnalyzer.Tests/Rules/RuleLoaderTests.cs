@@ -34,7 +34,16 @@ public class RuleLoaderTests : System.IDisposable
         Assert.Contains("dev.jetbrains.cache", ids);
         Assert.Contains("media.netease.cache", ids);
         Assert.Contains("browser.brave.cache", ids);
-        Assert.Equal(31, rules.Count);   // 删除了路径未经验证的字体缓存规则
+        // 2026-12-17 扩充的国内常用应用规则（均为本机实测路径）
+        foreach (var id in new[]
+                 {
+                     "chat.wechat.cache", "chat.qq.cache", "chat.wecom.cache", "office.wps.cache",
+                     "office.tencentmeeting.logs", "office.yuque.cache", "other.baidunetdisk.cache",
+                     "other.baidutranslate.cache", "browser.quark.cache", "media.ximalaya.cache",
+                     "game.wegame.cache",
+                 })
+            Assert.Contains(id, ids);
+        Assert.Equal(42, rules.Count);   // 31 条基础规则 + 11 条国内常用应用规则
         Assert.All(rules, r => Assert.Equal(RuleSource.BuiltIn, r.Source));
     }
 
@@ -82,7 +91,7 @@ public class RuleLoaderTests : System.IDisposable
         File.WriteAllText(Path.Combine(_userDir, "broken.json"), "{ not json !!");
         var (rules, errors) = RuleLoader.LoadAll(_userDir);
         Assert.Single(errors);
-        Assert.Equal(31, rules.Count);   // 删除了路径未经验证的字体缓存规则   // 内置不受影响
+        Assert.Equal(42, rules.Count);   // 内置规则不受损坏的用户规则影响
     }
 
     [Fact]
@@ -120,7 +129,7 @@ public class RuleLoaderTests : System.IDisposable
     {
         var svc = new DiskAnalyzer.Services.Cleaning.DiskCleanerService(_userDir);
         Assert.Empty(svc.LoadErrors);
-        Assert.Equal(33, svc.Cleaners.Count);  // 31 条内置规则 + 回收站 + 卸载残留
+        Assert.Equal(44, svc.Cleaners.Count);  // 42 条内置规则 + 回收站 + 卸载残留
 
         Assert.Contains(svc.Cleaners, c => c is DiskAnalyzer.Services.Cleaning.Rules.RuleBasedCleaner rc && rc.Rule.Id == "browser.cache");
         Assert.Contains(svc.Cleaners, c => c.Name == "回收站");

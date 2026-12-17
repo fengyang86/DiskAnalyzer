@@ -1,0 +1,37 @@
+{
+  "id": "browser.quark.cache",
+  "name": "夸克浏览器缓存",
+  "category": "browser",
+  "appName": "夸克",
+  "icon": "🌐",
+  "lastVerified": "2026-12-17",
+  "risk": "safe",
+  "requiresElevation": false,
+  "description": "夸克 PC 客户端/浏览器的 Chromium 缓存、资源缓存与图标缓存；不含书签、历史记录、密码与登录状态。",
+  "impact": {
+    "after": "首次访问略慢，缓存自动重建；书签、密码、历史记录与登录状态不受影响。",
+    "warnings": [
+      "建议先退出夸克客户端；运行中的缓存文件会被跳过。",
+      "仅清理缓存目录，不包含夸克网盘的同步文件与下载内容。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Quark/User Data/{Default,Profile*}/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache,remote_resource_cache,image_cache}"
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Quark/User Data/{GrShaderCache,ShaderCache,GraphiteDawnCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Quark/Cache"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

@@ -1,0 +1,33 @@
+{
+  "id": "office.yuque.cache",
+  "name": "语雀缓存",
+  "category": "office",
+  "appName": "语雀",
+  "icon": "📊",
+  "lastVerified": "2026-12-17",
+  "risk": "safe",
+  "requiresElevation": false,
+  "description": "语雀桌面端的页面/图片缓存与崩溃记录，删除后自动重建；不含本地草稿与知识库内容。",
+  "impact": {
+    "after": "首次打开页面需重新加载；本地草稿、登录状态与知识库内容不受影响。",
+    "warnings": [
+      "建议先退出语雀；运行中的部分缓存文件会被跳过。",
+      "仅清理缓存与崩溃记录，不包含本地草稿与用户配置。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "yuque-desktop/{Cache,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "yuque-desktop/Crashpad"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

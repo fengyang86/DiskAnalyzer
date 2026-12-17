@@ -1,0 +1,55 @@
+{
+  "id": "chat.wecom.cache",
+  "name": "企业微信缓存与日志",
+  "category": "chat",
+  "appName": "企业微信",
+  "icon": "💬",
+  "lastVerified": "2026-12-17",
+  "risk": "caution",
+  "requiresElevation": false,
+  "description": "企业微信（WeCom）的浏览器/小程序缓存、日志（超过 7 天）与崩溃记录；不含聊天记录、文档与文件。",
+  "impact": {
+    "after": "缓存自动重建，日志与崩溃记录删除后不可找回；聊天记录、文档与文件不受影响。",
+    "warnings": [
+      "建议先完全退出企业微信；运行中的日志会被跳过。",
+      "仅清理缓存、日志与崩溃记录，不包含聊天数据与微盘文件。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WXWork/Log",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WXWork/radium/cache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WXWork/radium/crashpad"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WXWork/radium/web/crash"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WXWork/radium/web/profiles/*/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WXWork/wwmapp/userdata/Global/Logs",
+      "filter": {
+        "minAgeDays": 7
+      }
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

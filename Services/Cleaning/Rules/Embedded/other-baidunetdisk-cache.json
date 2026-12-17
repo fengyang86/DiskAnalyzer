@@ -1,0 +1,29 @@
+{
+  "id": "other.baidunetdisk.cache",
+  "name": "百度网盘缓存",
+  "category": "other",
+  "appName": "百度网盘",
+  "icon": "📦",
+  "lastVerified": "2026-12-17",
+  "risk": "safe",
+  "requiresElevation": false,
+  "description": "百度网盘客户端的 Chromium 缓存，删除后自动重建；不含登录状态、传输列表与已下载文件。",
+  "impact": {
+    "after": "内置页面首次加载略慢；登录状态、传输任务与下载文件不受影响。",
+    "warnings": [
+      "建议先退出百度网盘；运行中的缓存文件会被跳过。",
+      "仅清理缓存目录，不涉及百度网盘的用户数据与下载目录。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "baidunetdisk/{Cache,Code Cache,GPUCache,DawnCache}"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

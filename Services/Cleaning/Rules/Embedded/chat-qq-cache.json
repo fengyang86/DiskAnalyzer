@@ -1,0 +1,70 @@
+{
+  "id": "chat.qq.cache",
+  "name": "QQ 缓存与日志",
+  "category": "chat",
+  "appName": "QQ",
+  "icon": "💬",
+  "lastVerified": "2026-12-17",
+  "risk": "caution",
+  "requiresElevation": false,
+  "description": "新版 QQ（QQNT）的 Chromium 缓存、日志（超过 7 天）与崩溃记录；不含聊天记录与接收的文件。",
+  "impact": {
+    "after": "界面与内置浏览器缓存自动重建；日志与崩溃记录删除后不可找回；聊天记录、图片与文件不受影响。",
+    "warnings": [
+      "建议先完全退出 QQ；正在写入的日志与缓存会被跳过。",
+      "仅清理缓存、日志与崩溃记录，不含聊天数据；QQ 浏览器/QQEX 等独立产品不在本规则范围。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "QQ/{Cache,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "QQ/Partitions/*/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "QQ/log",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "QQ/qqex/logs",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "QQ/qqex/logs-cache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "QQ/Crashpad"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/QQNTOpenSDK/*/log",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/QQNTOpenSDK/*/log-cache"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/QQ/STemp"
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

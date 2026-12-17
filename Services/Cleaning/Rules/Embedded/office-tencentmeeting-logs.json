@@ -1,0 +1,47 @@
+{
+  "id": "office.tencentmeeting.logs",
+  "name": "腾讯会议缓存与日志",
+  "category": "office",
+  "appName": "腾讯会议",
+  "icon": "📊",
+  "lastVerified": "2026-12-17",
+  "risk": "caution",
+  "requiresElevation": false,
+  "description": "腾讯会议的日志（超过 7 天）、崩溃记录与内置浏览器缓存；不含会议录制文件与个人配置。",
+  "impact": {
+    "after": "缓存自动重建；日志与崩溃记录删除后不可找回；会议录制与个人配置不受影响。",
+    "warnings": [
+      "建议先退出腾讯会议；运行中的日志会被跳过。",
+      "仅清理日志、崩溃记录与 Webkit 缓存，不包含会议录制与用户数据。"
+    ],
+    "irreversible": false,
+    "affectsRunningApps": true
+  },
+  "locations": [
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WeMeet/Global/Logs",
+      "filter": {
+        "minAgeDays": 7
+      }
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WeMeet/Global/crash_preventer"
+    },
+    {
+      "root": "%APPDATA%",
+      "match": "Tencent/WeMeet/Global/Data/WebkitCacheData/*/{Cache,Code Cache,GPUCache,GrShaderCache,GraphiteDawnCache,ShaderCache}"
+    },
+    {
+      "root": "%LOCALAPPDATA%",
+      "match": "Tencent/Wemeet/Logs",
+      "filter": {
+        "minAgeDays": 7
+      }
+    }
+  ],
+  "verification": "officialVerified",
+  "verifiedEnvironment": "Windows 11",
+  "verifiedBy": "DiskAnalyzer 官方（本机实测路径存在）"
+}

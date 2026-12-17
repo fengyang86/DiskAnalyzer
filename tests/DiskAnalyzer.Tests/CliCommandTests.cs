@@ -107,7 +107,7 @@ public class CliCommandTests : IDisposable
 
         using var doc = JsonDocument.Parse(stdout);
         var root = doc.RootElement;
-        Assert.Equal(31, root.GetProperty("count").GetInt32());
+        Assert.Equal(42, root.GetProperty("count").GetInt32());
         Assert.Equal(0, root.GetProperty("loadErrors").GetArrayLength());
 
         var rules = root.GetProperty("rules").EnumerateArray().ToList();
