@@ -33,7 +33,7 @@ DiskAnalyzer.exe --mcp
 {
   "mcpServers": {
     "diskanalyzer": {
-      "command": "C:\\Tools\\DiskAnalyzer\\bin\\Debug\\net10.0-windows\\DiskAnalyzer.exe",
+      "command": "C:\\Tools\\DiskAnalyzer\\bin\\Release\\net10.0-windows\\DiskAnalyzer.exe",
       "args": ["--mcp"]
     }
   }
@@ -48,7 +48,7 @@ DiskAnalyzer.exe --mcp
 {
   "mcpServers": {
     "diskanalyzer": {
-      "command": "C:\\Tools\\DiskAnalyzer\\bin\\Debug\\net10.0-windows\\DiskAnalyzer.exe",
+      "command": "C:\\Tools\\DiskAnalyzer\\bin\\Release\\net10.0-windows\\DiskAnalyzer.exe",
       "args": ["--mcp"]
     }
   }
